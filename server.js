@@ -12,8 +12,8 @@ import sharp from 'sharp';
 
 dotenv.config();
 
-const __filename = path.resolve(process.argv[1]);
-const __dirname = process.cwd();
+// __filename/__dirname dihapus: tak dipakai dan bentrok dengan shim yang
+// di-inject panel Kroombox (__kpFileURLToPath) saat deploy -> SyntaxError boot.
 
 const app = express();
 // ponytail: 1 hop = panel nginx. Gives real client IP (Cloudflare) + https scheme.
