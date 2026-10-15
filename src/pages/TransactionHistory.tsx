@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { 
   Search, 
   Calendar, 
@@ -78,6 +78,25 @@ interface TransactionHistoryProps {
   onVerifyPaymentProof?: (orderId: string, status: 'approved' | 'rejected') => void;
 }
 
+// Normalisasi berbagai format tanggal ke "YYYY-MM-DD" agar filter tanggal akurat.
+// Backend mengirim "YYYY-MM-DD"; order yang ditambah lokal oleh POS memakai id-ID "D/M/YYYY".
+const normalizeDate = (value?: string): string => {
+  if (!value) return '';
+  let m = value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  m = value.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); // D/M/YYYY (konvensi id-ID)
+  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  return '';
+};
+
+// Tanggal singkat berbahasa Indonesia: "06 Okt 2026"
+const formatTanggal = (value?: string): string => {
+  const iso = normalizeDate(value);
+  if (!iso) return value || '';
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
 export function TransactionHistory({ orders, searchTerm = '', onVerifyPaymentProof }: TransactionHistoryProps) {
   const [localSearchTerm, setLocalSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('Semua');
@@ -85,6 +104,7 @@ export function TransactionHistory({ orders, searchTerm = '', onVerifyPaymentPro
   const [selectedTrx, setSelectedTrx] = useState<Order | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const dateInputRef = useRef<HTMLInputElement>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
@@ -176,25 +196,10 @@ export function TransactionHistory({ orders, searchTerm = '', onVerifyPaymentPro
         (statusFilter === 'Success' && (order.status === 'Selesai' || order.status === 'Siap Disajikan')) || 
         (statusFilter === 'Pending' && order.status === 'Menunggu');
       
-      // Filter tanggal: cocokkan ke order.date (format backend "YYYY-MM-DD"),
-      // dengan fallback ke format DD/MM/YYYY dan format id-ID legacy.
-      let matchesDate = true;
-      if (dateFilter) {
-        if (order.date) {
-          matchesDate = order.date === dateFilter;
-          if (!matchesDate && /^\d{4}-\d{2}-\d{2}$/.test(order.date)) {
-            matchesDate = order.date === dateFilter;
-          }
-          if (!matchesDate && order.date.includes('/')) {
-            const [day, month, year] = order.date.split('/');
-            matchesDate = `${year}-${month?.padStart(2, '0')}-${day?.padStart(2, '0')}` === dateFilter;
-          }
-        } else if (order.time) {
-          matchesDate = order.time.includes(dateFilter);
-        } else {
-          matchesDate = false;
-        }
-      }
+      // Filter tanggal: normalisasi order.date ("YYYY-MM-DD" dari backend,
+      // "D/M/YYYY" dari order lokal POS) lalu bandingkan dengan tanggal terpilih.
+      const orderDate = normalizeDate(order.date);
+      const matchesDate = !dateFilter || orderDate === dateFilter;
       
       return matchesSearch && matchesStatus && matchesDate;
     });
@@ -216,7 +221,7 @@ export function TransactionHistory({ orders, searchTerm = '', onVerifyPaymentPro
         <div>
           <h2 className="text-lg font-semibold text-neutral-900">Histori Transaksi</h2>
           <p className="text-xs text-neutral-500 mt-1">
-            {filteredTransactions.length} transaksi ditemukan
+            {filteredTransactions.length} transaksi ditemukan{dateFilter ? ` pada ${formatTanggal(dateFilter)}` : ''}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -264,18 +269,34 @@ export function TransactionHistory({ orders, searchTerm = '', onVerifyPaymentPro
           </DropdownMenu>
 
           <div className="relative">
-            <input 
+            <input
+              ref={dateInputRef}
               type="date"
-              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+              className="absolute inset-0 w-full h-full opacity-0 pointer-events-none"
               onChange={(e) => setDateFilter(e.target.value)}
               value={dateFilter}
+              tabIndex={-1}
+              aria-hidden="true"
             />
-            <Button 
-              variant="outline" 
-              className={cn("gap-2 border-stone-200 pointer-events-none", dateFilter && "bg-orange-50 border-orange-200 text-orange-700")}
+            <Button
+              variant="outline"
+              className={cn("gap-2 border-stone-200", dateFilter && "bg-orange-50 border-orange-200 text-orange-700")}
+              onClick={() => {
+                const el = dateInputRef.current;
+                if (!el) return;
+                try {
+                  if (typeof el.showPicker === 'function') {
+                    el.showPicker();
+                  } else {
+                    el.focus();
+                  }
+                } catch {
+                  el.focus();
+                }
+              }}
             >
               <Calendar size={18} />
-              {dateFilter ? dateFilter : "Pilih Tanggal"}
+              {dateFilter ? formatTanggal(dateFilter) : "Pilih Tanggal"}
             </Button>
             {dateFilter && (
               <button 
@@ -336,6 +357,9 @@ export function TransactionHistory({ orders, searchTerm = '', onVerifyPaymentPro
                     <TableCell>
                       <div className="text-sm">
                         <p className="text-neutral-900 font-medium">{trx.time}</p>
+                        {normalizeDate(trx.date) && (
+                          <p className="text-[11px] text-neutral-500">{formatTanggal(trx.date)}</p>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell>

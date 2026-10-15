@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Search, 
   Plus, 
@@ -25,6 +25,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/componen
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   Dialog,
   DialogContent,
@@ -61,6 +62,13 @@ interface CartItem extends MenuItem {
   note?: string;
 }
 
+interface PosTable {
+  id: string;
+  number: string;
+  zone: string;
+  type: 'Table' | 'Spot';
+}
+
 interface POSProps {
   menuItems: MenuItem[];
   setMenuItems: React.Dispatch<React.SetStateAction<MenuItem[]>>;
@@ -74,6 +82,13 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
   const [searchTerm, setSearchTerm] = useState('');
   const [activeCategory, setActiveCategory] = useState('Semua');
   const [isProcessing, setIsProcessing] = useState(false);
+
+  // Tipe pesanan & meja/lokasi — dipilih kasir karena pemesanan dilakukan manual lewat POS,
+  // bukan otomatis dari aplikasi pemesanan pelanggan.
+  const [orderType, setOrderType] = useState<'Dine-In' | 'Takeaway'>('Dine-In');
+  const [tables, setTables] = useState<PosTable[]>([]);
+  const [selectedTableId, setSelectedTableId] = useState('');
+  const [manualTable, setManualTable] = useState('');
   
   // Promo States
   const [promoCode, setPromoCode] = useState('');
@@ -92,6 +107,7 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
     date: string;
     time: string;
     items: { id: string; name: string; price: number; quantity: number; note?: string }[];
+    orderTypeLabel: string;
     subtotal: number;
     discountAmount: number;
     appliedPromoCode: string;
@@ -102,12 +118,54 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
     cashierName: string;
   }>(null);
 
+  // Ambil daftar meja/lokasi dari Smart Tags (sumber yang sama dengan Table Management)
+  useEffect(() => {
+    apiFetch('/api/smart-tags')
+      .then(res => res.json())
+      .then((data: any) => {
+        // Respons sukses berupa array; error API berupa objek { error } sehingga otomatis terabaikan
+        if (Array.isArray(data)) {
+          const mapped: PosTable[] = data.map((t: any) => ({
+            id: String(t.id),
+            number: String(t.number ?? ''),
+            zone: String(t.zone ?? ''),
+            type: t.type === 'Meja' || t.type === 'Table' ? 'Table' : 'Spot'
+          }));
+          // Meja dulu, lalu lokasi lain; urut berdasarkan nomor (mis. T1, T2, T10)
+          mapped.sort((a, b) => {
+            if (a.type !== b.type) return a.type === 'Table' ? -1 : 1;
+            return a.number.localeCompare(b.number, 'id', { numeric: true });
+          });
+          setTables(mapped);
+        }
+      })
+      .catch(() => { /* daftar meja gagal dimuat: kasir tetap bisa isi manual */ });
+  }, []);
+
   const categories = ['Semua', ...Array.from(new Set(menuItems.map(item => item.category)))];
 
   const subtotal = cart.reduce((sum, item) => sum + ((item.promoPrice || item.price) * item.quantity), 0);
   const discountAmount = discountAmountState;
   const subtotalAfterDiscount = Math.max(0, subtotal - discountAmount);
   const total = subtotalAfterDiscount;
+
+  // Meja/lokasi terpilih & label tujuan pesanan yang dikirim ke server
+  const selectedTable = tables.find(t => t.id === selectedTableId) || null;
+  const tableLabel = selectedTable
+    ? (selectedTable.zone ? `${selectedTable.number} · ${selectedTable.zone}` : selectedTable.number)
+    : manualTable.trim();
+  const destinationLabel = orderType === 'Takeaway' ? 'Take Away' : (tableLabel || 'Dine In');
+  const customerLabel = orderType === 'Takeaway'
+    ? 'Customer Take Away'
+    : `Customer ${selectedTable?.number || manualTable.trim() || 'Dine In'}`;
+
+  const validateOrderMeta = () => {
+    if (orderType === 'Dine-In' && !tableLabel) {
+      toast.error('Pilih meja/lokasi untuk pesanan Dine In');
+      return false;
+    }
+    return true;
+  };
 
   const handleApplyPromo = async () => {
     const inputCode = promoCode.trim().toUpperCase();
@@ -252,13 +310,14 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
       toast.error('Keranjang masih kosong');
       return;
     }
+    if (!validateOrderMeta()) return;
 
     setIsProcessing(true);
 
     const buildOrder = () => ({
       id: `ORD-${Math.floor(1000 + Math.random() * 9000)}`,
-      table: 'Take Away',
-      customer: 'Customer Take Away',
+      table: destinationLabel,
+      customer: customerLabel,
       items: cart.map(item => ({
         id: item.id,
         name: item.name,
@@ -270,7 +329,7 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
       paymentMethod,
       amountPaid: paymentMethod === 'Cash' ? parseFloat(amountPaid) : total,
       change: paymentMethod === 'Cash' ? change : 0,
-      type: 'Takeaway',
+      type: orderType,
       promoCode: appliedPromoCode || undefined
     });
 
@@ -331,6 +390,7 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
           date: now.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }),
           time: now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
           items: placedOrder.items,
+          orderTypeLabel: destinationLabel,
           subtotal,
           discountAmount,
           appliedPromoCode,
@@ -351,6 +411,9 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
       setPromoCode('');
       setAppliedPromoCode('');
       setDiscountAmountState(0);
+      // Meja dikosongkan lagi agar transaksi berikutnya memilih meja/lokasi baru; tipe pesanan dipertahankan
+      setSelectedTableId('');
+      setManualTable('');
       toast.success('Transaksi berhasil diproses dan disimpan ke Database!');
 
     } catch (error) {
@@ -366,6 +429,7 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
       toast.error('Keranjang masih kosong');
       return;
     }
+    if (!validateOrderMeta()) return;
     setPaymentMethod(method);
     setAmountPaid(method === 'QRIS' ? total.toString() : '');
     setShowPaymentDialog(true);
@@ -474,12 +538,43 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
           </div>
         </CardHeader>
         
-        <div className="px-4 py-3 bg-neutral-50 border-b border-neutral-100 flex items-center justify-between">
-          <div>
+        <div className="px-4 py-3 bg-neutral-50 border-b border-neutral-100 flex items-start justify-between gap-2">
+          <div className="flex-1 min-w-0 space-y-2">
             <label className="text-[10px] font-semibold text-neutral-500 uppercase tracking-wide block">Tipe Pesanan</label>
-            <span className="text-sm font-medium text-neutral-900 mt-0.5 block">Take Away</span>
+            <Select value={orderType} onValueChange={(v) => setOrderType(v as 'Dine-In' | 'Takeaway')}>
+              <SelectTrigger size="sm" className="w-full bg-white">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Dine-In">Dine In</SelectItem>
+                <SelectItem value="Takeaway">Take Away</SelectItem>
+              </SelectContent>
+            </Select>
+            {orderType === 'Dine-In' && (
+              tables.length > 0 ? (
+                <Select value={selectedTableId} onValueChange={setSelectedTableId}>
+                  <SelectTrigger size="sm" className="w-full bg-white">
+                    <SelectValue placeholder="Pilih meja / lokasi" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {tables.map(t => (
+                      <SelectItem key={t.id} value={t.id}>
+                        {t.number}{t.zone ? ` · ${t.zone}` : ''}{t.type === 'Spot' ? ' (Lokasi)' : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  placeholder="Tulis meja/lokasi (mis. Meja 5)..."
+                  value={manualTable}
+                  onChange={(e) => setManualTable(e.target.value)}
+                  className="h-7 text-xs bg-white border-stone-200"
+                />
+              )
+            )}
           </div>
-          <span className="text-[11px] font-medium px-2 py-1 rounded-md bg-neutral-900 text-white">KASIR</span>
+          <span className="text-[11px] font-medium px-2 py-1 rounded-md bg-neutral-900 text-white shrink-0">KASIR</span>
         </div>
 
         <ScrollArea className="flex-1 min-h-0">
@@ -615,7 +710,7 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
               Pembayaran {paymentMethod === 'Cash' ? 'Tunai' : 'QRIS'}
             </DialogTitle>
             <DialogDescription>
-              Selesaikan transaksi untuk pesanan Take Away
+              Selesaikan transaksi untuk pesanan {destinationLabel}
             </DialogDescription>
           </DialogHeader>
 
@@ -742,6 +837,10 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
                 <div className="flex justify-between">
                   <span>Kasir</span>
                   <span>{lastReceipt.cashierName}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Tipe</span>
+                  <span>{lastReceipt.orderTypeLabel}</span>
                 </div>
                 <p className="border-t border-dashed border-black my-2"></p>
                 {lastReceipt.items.map(item => (
