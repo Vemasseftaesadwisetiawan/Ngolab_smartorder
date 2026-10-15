@@ -21,6 +21,49 @@ app.set('trust proxy', 1);
 const port = process.env.PORT || 5014;
 const JWT_SECRET = process.env.JWT_SECRET || 'ngolab_smartorder_jwt_secret_key_2026_super_secure';
 
+// ── Sinkronisasi transaksi ke app super admin (Geasture, geasteats.ngolab.online) ──
+// Order yang dibuat dari aplikasi pelanggan (proxy consumer menandai request
+// dengan header "Bypass-Tunnel-Reminder") dicerminkan ke endpoint eksternal
+// Geasture: POST /api/orders/external dengan x-api-key, idempotent via external_id.
+// Fire-and-forget: kegagalan mirror TIDAK membuat order utama gagal.
+const GEASTEATS_ORDERS_URL = process.env.GEASTEATS_ORDERS_URL || 'https://geasteats.ngolab.online/api/orders/external';
+const GEASTEATS_API_KEY = process.env.GEASTEATS_API_KEY || '';
+
+const mirrorOrderToGeasteats = (payload) => {
+  if (!GEASTEATS_API_KEY) {
+    console.warn('[GEASTEATS-SYNC] dilewati: GEASTEATS_API_KEY belum diset di .env');
+    return;
+  }
+  if (typeof fetch !== 'function') {
+    console.warn('[GEASTEATS-SYNC] dilewati: runtime tidak punya global fetch');
+    return;
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  fetch(GEASTEATS_ORDERS_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      'x-api-key': GEASTEATS_API_KEY
+    },
+    body: JSON.stringify(payload),
+    signal: controller.signal
+  }).then(async (res) => {
+    const bodyText = await res.text().catch(() => '');
+    if (res.status === 201) {
+      console.log(`[GEASTEATS-SYNC] OK ${payload.external_id}`);
+    } else if (res.status === 409) {
+      console.log(`[GEASTEATS-SYNC] duplikat dilewati ${payload.external_id} (sudah ada di Geasture)`);
+    } else {
+      console.error(`[GEASTEATS-SYNC] gagal ${res.status} untuk ${payload.external_id}: ${bodyText.slice(0, 300)}`);
+    }
+  }).catch((err) => {
+    console.error(`[GEASTEATS-SYNC] error kirim ${payload.external_id}:`, err?.message || err);
+  }).finally(() => clearTimeout(timeout));
+};
+
+
 const uploadDir = path.join(process.cwd(), 'uploads');
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir);
@@ -728,6 +771,23 @@ const handleCreateOrder = (req, res) => {
               }
             }
           }
+        });
+      }
+
+      // Mirror order konsumen ke app super admin (Geasture) — hanya order yang
+      // masuk lewat proxy aplikasi pelanggan (penanda header bypass).
+      if (req.headers['bypass-tunnel-reminder'] === 'true') {
+        mirrorOrderToGeasteats({
+          external_id: `SMARTORDER-${id}`,
+          source: 'pemesanan_ngolab',
+          customer_name: customer,
+          payment_method: paymentMethod,
+          total_price: Number(finalTotal) || 0,
+          items: (items || []).map(item => ({
+            name: item.name || item.menu_name || 'Item',
+            quantity: Number(item.quantity) || 1,
+            price: Number(item.price) || 0
+          }))
         });
       }
 
