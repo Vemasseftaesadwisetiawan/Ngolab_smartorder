@@ -17,7 +17,11 @@ import {
   Eye,
   EyeOff,
   CheckCircle2,
-  Printer
+  Printer,
+  ClipboardCheck,
+  XCircle,
+  ImageIcon,
+  Clock3
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -76,9 +80,17 @@ interface POSProps {
   setOrders: React.Dispatch<React.SetStateAction<any[]>>;
   stockItems: any[];
   setStockItems: React.Dispatch<React.SetStateAction<any[]>>;
+  orders?: any[];
+  onVerifyPaymentProof?: (orderId: string, status: 'approved' | 'rejected') => void;
+  onUpdateStatus?: (orderId: string, status: string) => void;
 }
 
-export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockItems }: POSProps) {
+export function POS({
+  menuItems, setMenuItems, setOrders, stockItems, setStockItems,
+  orders = [], onVerifyPaymentProof, onUpdateStatus
+}: POSProps) {
+  // Dua tab: POS kasir (default) dan verifikasi pesanan/pembayaran dari pelanggan.
+  const [activeView, setActiveView] = useState<'pos' | 'verify'>('pos');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [activeCategory, setActiveCategory] = useState('Semua');
@@ -448,8 +460,53 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
     setShowPaymentDialog(true);
   };
 
+  const pendingVerifications = (orders || []).filter((o: any) => {
+    const proofStatus = String(o.paymentProofStatus || '').toLowerCase();
+    const needsPaymentCheck = !!o.paymentProofUrl && proofStatus !== 'approved' && proofStatus !== 'rejected' && proofStatus !== 'terverifikasi' && proofStatus !== 'ditolak';
+    return needsPaymentCheck || o.status === 'Menunggu';
+  });
+
   return (
-    <div className="flex flex-col md:flex-row gap-4 md:gap-6 h-auto md:h-[calc(100vh-104px)] max-lg:[&>*]:min-w-0">
+    <div className="flex flex-col gap-3 h-auto md:h-[calc(100vh-104px)]">
+      {/* Tab terminal: POS tetap utuh, verifikasi dipisah agar tidak mengganggu kasir */}
+      <div className="flex items-center gap-1 p-1 bg-stone-100 rounded-xl w-fit shrink-0" role="tablist" aria-label="Mode terminal">
+        <button
+          role="tab"
+          aria-selected={activeView === 'pos'}
+          onClick={() => setActiveView('pos')}
+          className={cn(
+            "px-4 h-9 rounded-lg text-sm font-semibold transition-all flex items-center gap-2",
+            activeView === 'pos' ? "bg-white text-orange-600 shadow-sm" : "text-stone-500 hover:text-stone-700"
+          )}
+        >
+          <ShoppingCart size={15} /> Kasir (POS)
+        </button>
+        <button
+          role="tab"
+          aria-selected={activeView === 'verify'}
+          onClick={() => setActiveView('verify')}
+          className={cn(
+            "px-4 h-9 rounded-lg text-sm font-semibold transition-all flex items-center gap-2",
+            activeView === 'verify' ? "bg-white text-orange-600 shadow-sm" : "text-stone-500 hover:text-stone-700"
+          )}
+        >
+          <ClipboardCheck size={15} /> Verifikasi Pesanan
+          {pendingVerifications.length > 0 && (
+            <span className="ml-1 min-w-[1.25rem] h-5 px-1 rounded-full bg-orange-600 text-white text-[10px] font-bold flex items-center justify-center">
+              {pendingVerifications.length}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {activeView === 'verify' ? (
+        <VerificationPanel
+          orders={orders}
+          onVerifyPaymentProof={onVerifyPaymentProof}
+          onUpdateStatus={onUpdateStatus}
+        />
+      ) : (
+      <div className="flex flex-col md:flex-row gap-4 md:gap-6 flex-1 min-h-0 max-lg:[&>*]:min-w-0">
       {/* Left Side: Product Selection */}
       <div className="flex-1 min-w-0 flex flex-col gap-4 overflow-hidden">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4">
@@ -961,6 +1018,197 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
           )}
         </DialogContent>
       </Dialog>
+      </div>
+      )}
     </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Tab "Verifikasi Pesanan": kasir memeriksa pesanan/pembayaran yang masuk dari
+// aplikasi pelanggan sebelum diproses ke dapur.
+// ─────────────────────────────────────────────────────────────────────────────
+interface VerificationPanelProps {
+  orders: any[];
+  onVerifyPaymentProof?: (orderId: string, status: 'approved' | 'rejected') => void;
+  onUpdateStatus?: (orderId: string, status: string) => void;
+}
+
+function VerificationPanel({ orders, onVerifyPaymentProof, onUpdateStatus }: VerificationPanelProps) {
+  const [preview, setPreview] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const needsPaymentCheck = (o: any) => {
+    const s = String(o.paymentProofStatus || '').toLowerCase();
+    return !!o.paymentProofUrl && s !== 'approved' && s !== 'rejected' && s !== 'terverifikasi' && s !== 'ditolak';
+  };
+
+  const pending = orders
+    .filter((o: any) => needsPaymentCheck(o) || o.status === 'Menunggu')
+    .slice()
+    .sort((a: any, b: any) => String(a.time || '').localeCompare(String(b.time || '')));
+
+  const run = async (id: string, fn: () => void | Promise<void>) => {
+    setBusyId(id);
+    try {
+      await fn();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  if (pending.length === 0) {
+    return (
+      <Card className="flex-1 min-h-0 border border-dashed border-neutral-200 bg-white">
+        <CardContent className="h-full flex flex-col items-center justify-center gap-3 py-16 text-center">
+          <div className="w-12 h-12 rounded-full bg-green-50 flex items-center justify-center">
+            <CheckCircle2 className="text-green-600" size={24} />
+          </div>
+          <p className="text-sm font-semibold text-neutral-800">Tidak ada pesanan yang menunggu verifikasi</p>
+          <p className="text-xs text-neutral-500 max-w-sm">
+            Pesanan baru dari aplikasi pelanggan dan bukti pembayaran yang perlu dicek akan muncul di sini.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <>
+      <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+        <div className="grid gap-3 lg:grid-cols-2 pb-4">
+          {pending.map((order: any) => {
+            const proof = needsPaymentCheck(order);
+            const busy = busyId === order.id;
+            const total = Number(order.total) || 0;
+            return (
+              <Card key={order.id} className="border border-neutral-200 bg-white flex flex-col">
+                <CardHeader className="pb-3 border-b border-neutral-100">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <CardTitle className="text-base font-bold text-neutral-900 truncate">
+                        {order.table || 'Walk-in'}
+                      </CardTitle>
+                      <div className="flex items-center gap-2 mt-1 text-[11px] text-neutral-500">
+                        <span className="font-mono">#{String(order.id).slice(-6)}</span>
+                        <span className="text-neutral-300">•</span>
+                        <Clock3 size={12} />
+                        <span>{order.time || '-'}</span>
+                        {order.type && (
+                          <>
+                            <span className="text-neutral-300">•</span>
+                            <span>{order.type}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <Badge
+                      className={cn(
+                        "border text-[10px] font-bold shrink-0",
+                        proof ? "bg-amber-100 text-amber-800 border-amber-200" : "bg-blue-100 text-blue-700 border-blue-200"
+                      )}
+                    >
+                      {proof ? 'Perlu verifikasi bayar' : 'Pesanan baru'}
+                    </Badge>
+                  </div>
+                </CardHeader>
+
+                <CardContent className="py-3 flex-1">
+                  <div className="space-y-1.5">
+                    {(order.items || []).map((item: any, i: number) => (
+                      <div key={i} className="flex justify-between text-sm">
+                        <span className="text-neutral-700 min-w-0 truncate">
+                          <span className="font-bold text-neutral-900">{item.quantity}x</span> {item.name}
+                        </span>
+                        <span className="text-neutral-500 font-mono text-xs shrink-0 ml-2">
+                          {formatRupiah((Number(item.price) || 0) * (Number(item.quantity) || 0))}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
+                  {order.notes && (
+                    <div className="mt-2 rounded-md bg-amber-50 border border-amber-100 px-2 py-1.5">
+                      <p className="text-[10px] font-bold text-amber-800 uppercase">Catatan</p>
+                      <p className="text-[11px] text-amber-700 whitespace-pre-wrap">{order.notes}</p>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between mt-3 pt-2 border-t border-neutral-100">
+                    <span className="text-xs text-neutral-500">
+                      {order.paymentMethod || 'Tunai'}
+                    </span>
+                    <span className="text-base font-bold text-neutral-900">{formatRupiah(total)}</span>
+                  </div>
+
+                  {order.paymentProofUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setPreview(order.paymentProofUrl)}
+                      className="mt-2 flex items-center gap-2 w-full rounded-md border border-neutral-200 p-1.5 hover:border-orange-300 transition-colors"
+                    >
+                      <img
+                        src={order.paymentProofUrl}
+                        alt="Bukti pembayaran"
+                        className="h-12 w-12 rounded object-cover border border-neutral-100"
+                      />
+                      <span className="text-[11px] text-neutral-600 flex items-center gap-1">
+                        <ImageIcon size={12} /> Lihat bukti pembayaran
+                      </span>
+                    </button>
+                  )}
+                </CardContent>
+
+                <CardFooter className="pt-0 pb-3 px-4 flex gap-2">
+                  {proof && (
+                    <>
+                      <Button
+                        className="flex-1 h-9 bg-green-600 hover:bg-green-700 text-white text-xs font-bold gap-1.5"
+                        disabled={busy || !onVerifyPaymentProof}
+                        onClick={() => run(order.id, () => onVerifyPaymentProof?.(order.id, 'approved'))}
+                      >
+                        <CheckCircle2 size={14} /> Setujui
+                      </Button>
+                      <Button
+                        variant="outline"
+                        className="flex-1 h-9 border-red-200 text-red-600 hover:bg-red-50 text-xs font-bold gap-1.5"
+                        disabled={busy || !onVerifyPaymentProof}
+                        onClick={() => run(order.id, () => onVerifyPaymentProof?.(order.id, 'rejected'))}
+                      >
+                        <XCircle size={14} /> Tolak
+                      </Button>
+                    </>
+                  )}
+                  {!proof && order.status === 'Menunggu' && (
+                    <Button
+                      className="flex-1 h-9 bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold gap-1.5"
+                      disabled={busy || !onUpdateStatus}
+                      onClick={() => run(order.id, () => onUpdateStatus?.(order.id, 'Sedang Disiapkan'))}
+                    >
+                      <ClipboardCheck size={14} /> Verifikasi & Proses ke Dapur
+                    </Button>
+                  )}
+                </CardFooter>
+              </Card>
+            );
+          })}
+        </div>
+      </div>
+
+      <Dialog open={!!preview} onOpenChange={(open) => !open && setPreview(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Bukti Pembayaran</DialogTitle>
+            <DialogDescription>Periksa nominal dan tujuan transfer sebelum menyetujui.</DialogDescription>
+          </DialogHeader>
+          {preview && (
+            <img src={preview} alt="Bukti pembayaran" className="w-full rounded-lg border border-neutral-200" />
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPreview(null)}>Tutup</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

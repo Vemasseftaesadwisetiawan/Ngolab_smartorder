@@ -405,7 +405,18 @@ function MainContent({
     case 'dashboard': 
       return canAccess(['Admin', 'Kasir', 'Koki']) ? <Dashboard menuItems={menuItems} orders={orders} stockItems={stockItems} onNavigate={onNavigate} /> : <div className="text-center py-20 text-stone-500">Anda tidak memiliki akses ke halaman ini.</div>;
     case 'pos':
-      return canAccess(['Admin', 'Kasir']) ? <POS menuItems={menuItems} setMenuItems={setMenuItems} setOrders={setOrders} stockItems={stockItems} setStockItems={setStockItems} /> : <div className="text-center py-20 text-stone-500">Akses Terminal POS hanya untuk Kasir.</div>;
+      return canAccess(['Admin', 'Kasir']) ? (
+        <POS
+          menuItems={menuItems}
+          setMenuItems={setMenuItems}
+          setOrders={setOrders}
+          stockItems={stockItems}
+          setStockItems={setStockItems}
+          orders={orders}
+          onVerifyPaymentProof={onVerifyPaymentProof}
+          onUpdateStatus={onUpdateStatus}
+        />
+      ) : <div className="text-center py-20 text-stone-500">Akses Terminal POS hanya untuk Kasir.</div>;
     case 'kds':
       return canAccess(['Admin', 'Koki']) ? <KDS orders={orders} setOrders={setOrders} onUpdateStatus={onUpdateStatus} /> : <div className="text-center py-20 text-stone-500">Akses KDS hanya untuk Koki.</div>;
     case 'menu-catalog': 
