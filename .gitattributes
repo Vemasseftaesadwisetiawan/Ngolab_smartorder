@@ -1,0 +1,19 @@
+# Normalisasi line ending: repo memakai LF.
+# Tanpa ini, file yang tersimpan CRLF di disk (editor Windows/Antigravity)
+# tampil sebagai "modified" padahal isinya sama — sumber kebingungan status git.
+* text=auto eol=lf
+
+# Artefak biner: jangan pernah diubah line ending-nya.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.pdf binary
+*.zip binary
+*.pack binary
+*.idx binary

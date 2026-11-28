@@ -13,3 +13,16 @@ coverage/
 uploads/
 releases/
 current
+
+# Jangan pernah ikut di-commit:
+# - NGOLAB/ berisi salinan proyek dengan .git sendiri (nested repo). Panel
+#   sempat mendeteksinya sebagai "multi-service frontend dir" saat deploy,
+#   sehingga isi yang di-build bisa berbeda dari source di root.
+# - scratch/ + backups/ + *.bundle hanya artefak sesi debugging/deploy.
+NGOLAB/
+backups/
+scratch/*
+!scratch/.gitkeep
+*.bundle
+.kp_deps_hash
+
