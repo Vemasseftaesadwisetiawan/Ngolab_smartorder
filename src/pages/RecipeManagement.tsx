@@ -321,7 +321,7 @@ export function RecipeManagement({ menuItems, setMenuItems, stockItems, searchTe
             <div className="flex-1 overflow-y-auto p-6 space-y-4">
               {editingRecipe.length > 0 ? (
                 <div className="space-y-3">
-                  <div className="grid grid-cols-12 gap-2 text-neutral-400 text-[10px] font-bold tracking-wider uppercase px-2">
+                  <div className="grid grid-cols-12 gap-2 text-neutral-500 text-[10px] font-bold tracking-wider uppercase px-3 border border-transparent">
                     <div className="col-span-6 sm:col-span-7">Bahan Baku</div>
                     <div className="col-span-4 sm:col-span-3">Takaran / Porsi</div>
                     <div className="col-span-2 text-center">Hapus</div>
@@ -338,7 +338,7 @@ export function RecipeManagement({ menuItems, setMenuItems, stockItems, searchTe
                         <div 
                           key={idx} 
                           className={cn(
-                            "grid grid-cols-12 gap-2 items-center p-3 rounded-md border bg-white border-neutral-200",
+                            "grid grid-cols-12 gap-2 items-start p-3 rounded-md border bg-white border-neutral-200",
                             isExpired && "border-red-200 bg-red-50/20",
                             isNearExpiry && "border-amber-200 bg-amber-50/20"
                           )}
@@ -387,28 +387,29 @@ export function RecipeManagement({ menuItems, setMenuItems, stockItems, searchTe
                           </div>
 
                           {/* Kuantitas (Amount) */}
-                          <div className="col-span-4 sm:col-span-3 flex items-center gap-1.5">
+                          <div className="col-span-4 sm:col-span-3 flex items-center gap-2">
                             <Input
                               type="number"
                               min={0}
                               step="any"
                               placeholder="0.0"
                               value={Number.isFinite(Number(ing.amount)) ? String(ing.amount) : ''}
-                              className="h-10 text-neutral-700 text-center font-bold bg-white border-neutral-200 font-mono"
+                              className="h-10 flex-1 min-w-0 text-neutral-700 text-center font-bold bg-white border-neutral-200 font-mono"
                               onChange={(e) => handleIngredientChange(idx, 'amount', e.target.value)}
                             />
-                            <span className="text-xs text-neutral-500 font-medium w-8 truncate">
+                            <span className="text-xs text-neutral-500 font-medium shrink-0 min-w-[2rem]">
                               {currentStock?.unit || ''}
                             </span>
                           </div>
 
                           {/* Delete Button */}
                           <div className="col-span-2 flex justify-center">
-                            <Button 
-                              type="button" 
-                              variant="ghost" 
-                              size="icon" 
-                              className="h-9 w-9 text-neutral-400 hover:text-red-500 hover:bg-red-50"
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label="Hapus bahan"
+                              className="h-10 w-10 text-neutral-400 hover:text-red-500 hover:bg-red-50"
                               onClick={() => handleRemoveIngredientRow(idx)}
                             >
                               <Trash2 size={16} />
