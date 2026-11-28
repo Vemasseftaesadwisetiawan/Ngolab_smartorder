@@ -653,26 +653,33 @@ const handleCreateOrder = (req, res) => {
         db.query('INSERT INTO order_items (order_id, menu_id, menu_name, price, quantity, note) VALUES ?', [itemValues], (err2) => {
           if (err2) console.error("Gagal menyimpan rincian pesanan:", err2);
 
+          // PENTING: pesanan sudah tersimpan di atas. Kegagalan promo TIDAK boleh
+          // mengubah respons menjadi error — dulu 400/500 dikirim setelah INSERT,
+          // sehingga kasir melihat "kesalahan sistem" padahal pesanan sudah masuk
+          // KDS & tab verifikasi (dan klien bisa mengulang sehingga terjadi dobel).
           if (promoCode) {
             const promoUpdate = `UPDATE promos SET usage_count = usage_count + 1 WHERE code = ? AND status = 'Active' AND (max_usage IS NULL OR usage_count < max_usage)`;
             db.query(promoUpdate, [promoCode], (errUpdate, updateResult) => {
-              if (errUpdate) return res.status(500).json({ error: 'Gagal memperbarui kuota penggunaan promo', details: errUpdate.message });
+              if (errUpdate) {
+                console.warn('⚠️ Gagal memperbarui kuota promo:', errUpdate.message);
+                return;
+              }
               if (!updateResult.affectedRows) {
-                return res.status(400).json({ error: 'Promo tidak valid atau kuota habis' });
+                console.warn(`⚠️ Promo ${promoCode} tidak valid/kuota habis; pesanan tetap disimpan.`);
+                return;
               }
 
               db.query('SELECT usage_count, max_usage, status FROM promos WHERE code = ? LIMIT 1', [promoCode], (errPromo, promoRows) => {
-                if (!errPromo && promoRows.length > 0) {
-                  const promo = promoRows[0];
-                  const currentUsage = Number(promo.usage_count || 0);
-                  const maxUsage = promo.max_usage ? Number(promo.max_usage) : null;
-                  const isValid = promo.status === 'Active' && (maxUsage === null || currentUsage <= maxUsage);
-
-                  if (!isValid) {
-                    return res.status(400).json({ error: 'Promo tidak valid atau kuota habis' });
-                  }
-                } else {
-                  return res.status(400).json({ error: 'Promo tidak ditemukan' });
+                if (errPromo || !promoRows.length) {
+                  console.warn(`⚠️ Promo ${promoCode} tidak ditemukan saat verifikasi kuota.`);
+                  return;
+                }
+                const promo = promoRows[0];
+                const currentUsage = Number(promo.usage_count || 0);
+                const maxUsage = promo.max_usage ? Number(promo.max_usage) : null;
+                const isValid = promo.status === 'Active' && (maxUsage === null || currentUsage <= maxUsage);
+                if (!isValid) {
+                  console.warn(`⚠️ Promo ${promoCode} melewati kuota (${currentUsage}/${maxUsage === null ? '∞' : maxUsage}).`);
                 }
               });
             });
