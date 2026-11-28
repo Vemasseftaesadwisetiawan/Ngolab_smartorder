@@ -332,6 +332,10 @@ app.delete('/api/stock/:id', authenticateToken, (req, res) => {
 });
 
 const FRIEND_API_URL = process.env.FRIEND_API_URL || 'http://localhost:3001/api/menu';
+// Merge menu dari server teman (laptop lokal) MATI secara default: di container
+// panel alamat itu tidak ada, sehingga setiap /api/menu memicu fetch gagal dan
+// mengotori log. Nyalakan lagi hanya dengan menyetel FRIEND_API_URL di .env.
+const FRIEND_MENU_ENABLED = Boolean(process.env.FRIEND_API_URL);
 
 app.get('/api/menu', (req, res) => {
   const today = new Date(Date.now() + (3600000 * 7)).toISOString().split('T')[0];
@@ -359,8 +363,9 @@ app.get('/api/menu', (req, res) => {
         };
       });
 
-      if (req.headers['x-loop-prevent'] === 'true') {
-        console.log('🔄 Loop terdeteksi. Melewati penarikan menu eksternal.');
+      if (!FRIEND_MENU_ENABLED || req.headers['x-loop-prevent'] === 'true') {
+        // Menu eksternal dinonaktifkan (default) atau terdeteksi loop:
+        // langsung kembalikan menu lokal, tanpa fetch yang pasti gagal.
         return res.json(localMenus);
       }
 
