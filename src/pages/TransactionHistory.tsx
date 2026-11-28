@@ -45,6 +45,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { cn } from '@/lib/utils';
+import { formatRupiah, formatDateID, statusLabel, statusBadgeClass, downloadTextFile, csvCell } from '@/lib/format';
 import { EmptyState } from '@/components/ui/empty-state';
 
 interface OrderItem {
@@ -149,7 +150,7 @@ export function TransactionHistory({ orders, searchTerm = '', onVerifyPaymentPro
         </head>
         <body>
           <div class="header">
-            <h1>NGXLAB</h1>
+            <h1>Ngolab</h1>
             <p>Smart Order System</p>
             <p>Bukti Pembayaran</p>
           </div>
@@ -184,7 +185,9 @@ export function TransactionHistory({ orders, searchTerm = '', onVerifyPaymentPro
     printWindow.document.close();
   };
 
-  const effectiveSearchTerm = searchTerm || localSearchTerm;
+  // Pencarian lokal menang atas kata kunci global, supaya kotak cari tidak
+  // "beku" ketika header masih berisi teks (dulu global selalu menang).
+  const effectiveSearchTerm = localSearchTerm || searchTerm;
 
   const filteredTransactions = useMemo(() => {
     return orders.filter(order => {
@@ -230,7 +233,7 @@ export function TransactionHistory({ orders, searchTerm = '', onVerifyPaymentPro
             <Input 
               placeholder="Cari transaksi..." 
               className="pl-10 bg-white border-stone-200 w-full md:w-80"
-              value={effectiveSearchTerm}
+              value={localSearchTerm || searchTerm}
               onChange={(e) => setLocalSearchTerm(e.target.value)}
             />
           </div>
@@ -310,7 +313,24 @@ export function TransactionHistory({ orders, searchTerm = '', onVerifyPaymentPro
               </button>
             )}
           </div>
-          <Button variant="outline" className="gap-2 border-stone-200" onClick={() => toast.success("Data berhasil diekspor ke Excel")}>
+          <Button
+            variant="outline"
+            className="gap-2 border-stone-200"
+            onClick={() => {
+              if (filteredTransactions.length === 0) {
+                toast.info('Tidak ada transaksi untuk diekspor.');
+                return;
+              }
+              const header = ['ID', 'Tanggal', 'Waktu', 'Meja', 'Tipe', 'Metode Bayar', 'Status', 'Total'];
+              const rows = filteredTransactions.map(t => [
+                t.id, t.date || '', t.time || '', t.table || '', t.type || '',
+                t.paymentMethod || '', statusLabel(t.status), t.total,
+              ]);
+              const csv = [header, ...rows].map(r => r.map(csvCell).join(',')).join('\n');
+              downloadTextFile(`riwayat-transaksi-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+              toast.success(`${filteredTransactions.length} transaksi diekspor.`);
+            }}
+          >
             <Download size={18} />
             Ekspor
           </Button>
@@ -369,17 +389,12 @@ export function TransactionHistory({ orders, searchTerm = '', onVerifyPaymentPro
                     </TableCell>
                     <TableCell className="text-right">
                       <span className="font-bold text-neutral-900">
-                        Rp {(trx.total || 0).toLocaleString()}
+                        {formatRupiah(trx.total)}
                       </span>
                     </TableCell>
                     <TableCell>
-                      <Badge 
-                        className={cn(
-                          "border-none font-semibold",
-                          (trx.status === 'Selesai' || trx.status === 'Siap Disajikan') ? "bg-neutral-200 text-neutral-800" : "bg-neutral-100 text-neutral-700"
-                        )}
-                      >
-                        {(trx.status === 'Selesai' || trx.status === 'Siap Disajikan') ? 'Success' : 'Pending'}
+                      <Badge className={cn("border font-semibold", statusBadgeClass(trx.status))}>
+                        {statusLabel(trx.status)}
                       </Badge>
                     </TableCell>
                     <TableCell>
@@ -521,8 +536,8 @@ export function TransactionHistory({ orders, searchTerm = '', onVerifyPaymentPro
                   <p className="text-stone-900 font-bold">{selectedTrx.table}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-stone-400 font-medium">Waktu</p>
-                  <p className="text-stone-900 font-bold">{selectedTrx.time}</p>
+                  <p className="text-xs text-stone-500 font-medium">Waktu</p>
+                  <p className="text-stone-900 font-bold">{formatDateID(selectedTrx.date)} · {selectedTrx.time || '-'}</p>
                 </div>
                 <div>
                   <p className="text-xs text-stone-400 font-medium">Tipe Pesanan</p>
@@ -543,17 +558,20 @@ export function TransactionHistory({ orders, searchTerm = '', onVerifyPaymentPro
                         <span className="text-neutral-600">
                           <span className="font-bold text-neutral-900">{item.quantity}x</span> {item.name}
                         </span>
-                        <span className="text-neutral-900 font-medium">Rp {((item.price || 0) * item.quantity).toLocaleString()}</span>
+                        <span className="text-neutral-900 font-medium">{formatRupiah((item.price || 0) * item.quantity)}</span>
                       </div>
                       {(item as any).note && (
                         <p className="text-[11px] text-neutral-500 italic">Catatan: {(item as any).note}</p>
                       )}
-                      {!(item as any).note && selectedTrx.notes && (
-                        <p className="text-[11px] text-neutral-500 italic">Catatan: {selectedTrx.notes}</p>
-                      )}
                     </div>
                   ))}
                 </div>
+                {selectedTrx.notes && (
+                  <div className="rounded-lg bg-amber-50 border border-amber-100 px-3 py-2">
+                    <p className="text-[11px] font-semibold text-amber-800">Catatan pesanan</p>
+                    <p className="text-[11px] text-amber-700">{selectedTrx.notes}</p>
+                  </div>
+                )}
               </div>
 
               <div className="pt-4 border-t border-neutral-100 flex justify-between items-center">

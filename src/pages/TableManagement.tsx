@@ -81,7 +81,8 @@ export function TableManagement() {
         if (!data.error) {
           const mappedData = data.map((t: any) => {
             const type = t.type === 'Meja' || t.type === 'Table' ? 'Table' : 'Spot';
-            const status = t.status === 'Tersedia' || t.status === 'Available' ? 'Available' :
+            const status = t.status === 'Nonaktif' || t.status === 'Inactive' ? 'Inactive' :
+                           t.status === 'Tersedia' || t.status === 'Available' ? 'Available' :
                            t.status === 'Terisi' || t.status === 'Occupied' ? 'Occupied' : 'Reserved';
             return {
               ...t,
@@ -259,8 +260,15 @@ export function TableManagement() {
     }
   };
 
-  const handleUpdateTableStatus = async (id: string, newStatus: 'Available' | 'Occupied' | 'Reserved') => {
-    const dbStatus = newStatus === 'Available' ? 'Tersedia' : newStatus === 'Occupied' ? 'Terisi' : 'Reservasi';
+  const handleUpdateTableStatus = async (id: string, newStatus: 'Available' | 'Occupied' | 'Reserved' | 'Inactive') => {
+    const dbStatus =
+      newStatus === 'Available' ? 'Tersedia' :
+      newStatus === 'Occupied' ? 'Terisi' :
+      newStatus === 'Inactive' ? 'Nonaktif' : 'Reservasi';
+    const statusText =
+      newStatus === 'Available' ? 'Tersedia' :
+      newStatus === 'Occupied' ? 'Terisi' :
+      newStatus === 'Inactive' ? 'Nonaktif' : 'Reservasi';
     try {
       const response = await apiFetch(`/api/smart-tags/${id}/status`, {
         method: 'PUT',
@@ -269,7 +277,7 @@ export function TableManagement() {
       if (!response.ok) throw new Error('Gagal ubah status');
 
       setTables(prev => prev.map(t => t.id === id ? { ...t, status: newStatus } : t));
-      toast.success(`Status meja diubah menjadi ${newStatus === 'Available' ? 'Tersedia' : newStatus === 'Occupied' ? 'Terisi' : 'Reservasi'}`);
+      toast.success(`Status meja diubah menjadi ${statusText}`);
 
       // re-fetch agar sinkron dengan server
       const res = await apiFetch('/api/smart-tags');
@@ -277,7 +285,8 @@ export function TableManagement() {
       if (!data.error) {
         const mappedData = data.map((t: any) => {
           const type = t.type === 'Meja' || t.type === 'Table' ? 'Table' : 'Spot';
-          const status = t.status === 'Tersedia' || t.status === 'Available' ? 'Available' :
+          const status = t.status === 'Nonaktif' || t.status === 'Inactive' ? 'Inactive' :
+                         t.status === 'Tersedia' || t.status === 'Available' ? 'Available' :
                          t.status === 'Terisi' || t.status === 'Occupied' ? 'Occupied' : 'Reserved';
           return { ...t, type, status };
         });
@@ -292,7 +301,8 @@ export function TableManagement() {
   const handleDeleteTable = async (id: string) => {
     if (!confirm("Anda yakin ingin menghapus smart tag ini?")) return;
     try {
-      await apiFetch(`/api/smart-tags/${id}`, { method: 'DELETE' });
+      const response = await apiFetch(`/api/smart-tags/${id}`, { method: 'DELETE' });
+      if (!response.ok) throw new Error('Gagal menghapus');
       setTables(prev => prev.filter(t => t.id !== id));
       toast.success("Tag berhasil dihapus dari sistem");
     } catch (err) {
@@ -435,8 +445,9 @@ export function TableManagement() {
                         "bg-neutral-100 text-neutral-600"
                   )}
                 >
-                  {table.type === 'Spot' ? 'Titik Layanan Active' : 
-                    (table.status === 'Available' ? 'Tersedia' : table.status === 'Occupied' ? 'Terisi' : table.status === 'Reserved' ? 'Dipesan' : 'Nonaktif')}
+                  {table.status === 'Available' ? 'Tersedia' :
+                    table.status === 'Occupied' ? 'Terisi' :
+                    table.status === 'Reserved' ? 'Dipesan' : 'Nonaktif'}
                 </Badge>
                 {table.lastScanned && (
                   <div className="text-[10px] text-neutral-400 font-medium italic">Scan: {table.lastScanned}</div>
@@ -463,7 +474,7 @@ export function TableManagement() {
                     Cek Posisi
                   </Button>
                   <Badge variant="outline" className="text-[9px] font-normal border-neutral-100 text-neutral-400">
-                    {table.type === 'Table' ? `${table.capacity} Pax` : 'Service Point'}
+                    {table.type === 'Table' ? (table.capacity ? `${table.capacity} Pax` : 'Kapasitas belum diisi') : 'Titik Layanan'}
                   </Badge>
                 </div>
               </div>
@@ -589,12 +600,12 @@ export function TableManagement() {
         <div className="py-2 flex flex-col items-center gap-6">
         <div ref={qrRef} className="p-4 bg-white border border-neutral-200 rounded-md">
               <QRCodeSVG
-                value={getDynamicSmartLink(selectedTable) || 'https://smartorder.app'}
+                value={getDynamicSmartLink(selectedTable) || window.location.origin}
                 size={180}
                 level="H"
                 includeMargin={false}
                 imageSettings={{
-                  src: "/vite.svg",
+                  src: "/favicon.png",
                   x: undefined,
                   y: undefined,
                   height: 36,

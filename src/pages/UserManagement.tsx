@@ -92,7 +92,8 @@ export function UserManagement({ users, setUsers, searchTerm = '' }: UserManagem
   const [roleFilter, setRoleFilter] = useState<string>('Semua');
   const [statusFilter, setStatusFilter] = useState<string>('Semua');
 
-  const effectiveSearchTerm = searchTerm || localSearchTerm;
+  // Pencarian lokal menang atas kata kunci global agar kotak cari tidak beku.
+  const effectiveSearchTerm = localSearchTerm || searchTerm;
 
   const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -235,7 +236,7 @@ export function UserManagement({ users, setUsers, searchTerm = '' }: UserManagem
           <Input
             placeholder="Cari pengguna..."
             className="pl-10 bg-white border-stone-200"
-            value={effectiveSearchTerm}
+            value={localSearchTerm || searchTerm}
             onChange={(e) => setLocalSearchTerm(e.target.value)}
           />
         </div>

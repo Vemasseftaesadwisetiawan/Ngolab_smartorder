@@ -401,7 +401,7 @@ export function PointsManagement() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-[11px] font-semibold text-neutral-500">Total Hadiah Aktif</p>
-                <p className="text-xl font-bold text-neutral-900 mt-1">{rewards.length} Item</p>
+                <p className="text-xl font-bold text-neutral-900 mt-1">{rewards.filter(r => r.status !== 'Habis').length} Item</p>
               </div>
               <div className="p-2.5 bg-neutral-100 rounded-md">
                 <Gift size={20} className="text-neutral-700" />
@@ -686,7 +686,7 @@ export function PointsManagement() {
                     </TableCell>
                     <TableCell className="text-neutral-600 text-sm">{item.source}</TableCell>
                     <TableCell className="text-neutral-500 text-xs">
-                      {new Date(item.created_at).toLocaleDateString('id-ID', {
+                      {new Date(item.created_at).toLocaleString('id-ID', {
                         day: '2-digit',
                         month: 'short',
                         year: 'numeric',

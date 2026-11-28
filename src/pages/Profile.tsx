@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { User, Mail, Phone, Shield, Calendar, Loader2, IdCard } from 'lucide-react';
 import { apiFetch, getAuthToken } from '@/lib/apiFetch';
@@ -120,7 +120,6 @@ export function Profile({ userRole }: { userRole: string | null }) {
         <CardContent className="p-6">
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
             <Avatar className="h-24 w-24 border-2 border-orange-100">
-              <AvatarImage src={`https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(profile.email || String(profile.id))}`} />
               <AvatarFallback className="bg-orange-50 text-orange-600 font-black text-2xl">
                 {(profile.name || 'U').charAt(0).toUpperCase()}
               </AvatarFallback>

@@ -77,7 +77,7 @@ export function Login({ onLogin }: LoginProps) {
               <UtensilsCrossed size={22} />
             </div>
             <div>
-              <p className="font-bold text-lg leading-tight tracking-tight">SmartOrder F&B</p>
+              <p className="font-bold text-lg leading-tight tracking-tight">Ngolab Smart Order</p>
               <p className="text-[11px] text-orange-200/70 font-medium tracking-wide">NGOLAB Smart Order</p>
             </div>
           </div>
@@ -132,7 +132,7 @@ export function Login({ onLogin }: LoginProps) {
             <div className="w-14 h-14 bg-orange-600 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-orange-200 mb-4">
               <UtensilsCrossed size={28} />
             </div>
-            <h1 className="text-2xl font-bold text-stone-900 tracking-tight">SmartOrder F&B</h1>
+            <h1 className="text-2xl font-bold text-stone-900 tracking-tight">Ngolab Smart Order</h1>
             <p className="text-sm text-stone-500 font-medium">Modul Pengelola Terpusat</p>
           </div>
 
@@ -152,7 +152,7 @@ export function Login({ onLogin }: LoginProps) {
                   <Input
                     id="email"
                     type="email"
-                    placeholder="nama@smartorder.com"
+                    placeholder="Masukkan email atau NIM Anda"
                     autoComplete="email"
                     required
                     value={email}
@@ -165,7 +165,7 @@ export function Login({ onLogin }: LoginProps) {
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <Label htmlFor="password" className="text-stone-700 font-semibold text-sm">Kata Sandi</Label>
-                  <a href="#" className="text-xs font-semibold text-orange-600 hover:underline">Lupa sandi?</a>
+                  <span className="text-xs font-medium text-stone-500">Lupa sandi? Hubungi admin</span>
                 </div>
                 <div className="relative group">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 group-focus-within:text-orange-500 transition-colors" size={18} />

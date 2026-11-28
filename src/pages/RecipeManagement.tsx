@@ -71,7 +71,8 @@ export function RecipeManagement({ menuItems, setMenuItems, stockItems, searchTe
   const [editingRecipe, setEditingRecipe] = useState<Ingredient[]>([]);
   const [isSaving, setIsSaving] = useState(false);
 
-  const effectiveSearchTerm = searchTerm || localSearchTerm;
+  // Pencarian lokal menang atas kata kunci global agar kotak cari tidak beku.
+  const effectiveSearchTerm = localSearchTerm || searchTerm;
   
   const mappedStock = stockItems.map(item => ({
     ...item,
@@ -179,7 +180,7 @@ export function RecipeManagement({ menuItems, setMenuItems, stockItems, searchTe
             <Input 
               placeholder="Cari nama menu..." 
               className="pl-9 bg-white border-neutral-200 text-sm h-9"
-              value={effectiveSearchTerm}
+              value={localSearchTerm || searchTerm}
               onChange={(e) => setLocalSearchTerm(e.target.value)}
             />
           </div>
@@ -221,11 +222,11 @@ export function RecipeManagement({ menuItems, setMenuItems, stockItems, searchTe
               >
                 <div className="w-12 h-12 rounded-md bg-neutral-100 overflow-hidden flex-shrink-0">
                   <img 
-                    src={item.image || `https://picsum.photos/seed/${item.id}/120/120`} 
+                    src={item.image || '/placeholder-menu.svg'} 
                     alt={item.name}
                     className="w-full h-full object-cover"
                     onError={(e) => {
-                      (e.target as HTMLImageElement).src = `https://picsum.photos/seed/${item.id}/120/120`;
+                      (e.target as HTMLImageElement).src = '/placeholder-menu.svg';
                     }}
                   />
                 </div>
@@ -270,7 +271,7 @@ export function RecipeManagement({ menuItems, setMenuItems, stockItems, searchTe
               <div className="flex items-center gap-3">
                 <div className="w-14 h-14 rounded-md bg-neutral-100 overflow-hidden flex-shrink-0 border border-neutral-200">
                   <img 
-                    src={selectedMenu.image || `https://picsum.photos/seed/${selectedMenu.id}/120/120`} 
+                    src={selectedMenu.image || '/placeholder-menu.svg'} 
                     alt={selectedMenu.name}
                     className="w-full h-full object-cover"
                   />
@@ -387,11 +388,12 @@ export function RecipeManagement({ menuItems, setMenuItems, stockItems, searchTe
 
                           {/* Kuantitas (Amount) */}
                           <div className="col-span-4 sm:col-span-3 flex items-center gap-1.5">
-                            <Input 
-                              type="number" 
+                            <Input
+                              type="number"
+                              min={0}
                               step="any"
                               placeholder="0.0"
-                              value={ing.amount || ''}
+                              value={Number.isFinite(Number(ing.amount)) ? String(ing.amount) : ''}
                               className="h-10 text-neutral-700 text-center font-bold bg-white border-neutral-200 font-mono"
                               onChange={(e) => handleIngredientChange(idx, 'amount', e.target.value)}
                             />

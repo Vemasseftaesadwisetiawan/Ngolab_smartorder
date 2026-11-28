@@ -26,18 +26,20 @@ import {
   Area
 } from 'recharts';
 import { cn } from '@/lib/utils';
-import { toast } from "sonner";
 import { apiFetch } from '@/lib/apiFetch';
+import { formatRupiah, formatRupiahShort, localDateKey, formatNumber } from '@/lib/format';
 
-// We will calculate these dynamically from the real orders data
+// Semua angka di halaman ini dihitung dari data nyata (orders/stok), tidak ada
+// lagi nilai contoh yang ditampilkan seolah data asli.
 
 interface DashboardProps {
   menuItems: any[];
   orders: any[];
   stockItems: any[];
+  onNavigate?: (page: string) => void;
 }
 
-export function Dashboard({ menuItems, orders, stockItems }: DashboardProps) {
+export function Dashboard({ menuItems, orders, stockItems, onNavigate }: DashboardProps) {
   const [tables, setTables] = React.useState<any[]>([]);
 
   React.useEffect(() => {
@@ -50,11 +52,15 @@ export function Dashboard({ menuItems, orders, stockItems }: DashboardProps) {
   }, []);
 
   // Total Pendapatan
-  const totalRevenue = orders.reduce((acc, order) => acc + order.total, 0);
+  const totalRevenue = orders.reduce((acc, order) => acc + (Number(order.total) || 0), 0);
+  const averageOrder = orders.length ? totalRevenue / orders.length : 0;
   
   // Total Transaksi Hari Ini
-  const today = new Date().toLocaleDateString('id-ID');
-  const todayOrders = orders.filter(order => order.date === today);
+  // Backend mengirim `date` sebagai "YYYY-MM-DD", jadi kunci pembanding juga
+  // harus "YYYY-MM-DD" (dulu memakai toLocaleDateString('id-ID') = "28/11/2026"
+  // sehingga tidak pernah cocok dan KPI selalu 0).
+  const today = localDateKey(new Date());
+  const todayOrders = orders.filter(order => String(order.date || '').slice(0, 10) === today);
   const todayRevenue = todayOrders.reduce((acc, order) => acc + order.total, 0);
   
   // Hitung Data Penjualan (7 Hari Terakhir)
@@ -67,23 +73,23 @@ export function Dashboard({ menuItems, orders, stockItems }: DashboardProps) {
       const d = new Date();
       d.setDate(d.getDate() - i);
       const dayName = days[d.getDay()];
-      const dateString = d.toLocaleDateString('id-ID');
-      dataMap.set(dateString, { name: dayName, total: 0, scans: 0 });
+      const dateString = localDateKey(d);
+      dataMap.set(dateString, { name: dayName, total: 0, count: 0 });
     }
 
     orders.forEach(order => {
-      if (dataMap.has(order.date)) {
-        const existing = dataMap.get(order.date);
-        existing.total += order.total;
-        existing.scans += 1; // Anggap 1 pesanan = 1 scan untuk penyederhanaan
-        dataMap.set(order.date, existing);
+      const key = String(order.date || '').slice(0, 10);
+      const existing = dataMap.get(key);
+      if (existing) {
+        existing.total += Number(order.total) || 0;
+        existing.count += 1;
       }
     });
 
     return Array.from(dataMap.values());
   }, [orders]);
 
-  const totalScans = salesData.reduce((acc, curr) => acc + curr.scans, 0);
+  const totalTransactions = salesData.reduce((acc, curr) => acc + curr.count, 0);
 
   // Hitung Performa Zona (Zone Performance)
   const zonePerformance = React.useMemo(() => {
@@ -111,20 +117,20 @@ export function Dashboard({ menuItems, orders, stockItems }: DashboardProps) {
   const stats = [
     {
       title: "Total Omset (All Time)",
-      value: `Rp ${(totalRevenue || 0).toLocaleString()}`,
+      value: formatRupiah(totalRevenue),
       description: "Pendapatan keseluruhan",
       icon: DollarSign,
     },
     {
       title: "Pesanan Hari Ini",
       value: todayOrders.length.toString(),
-      description: `Rp ${todayRevenue.toLocaleString()}`,
+      description: formatRupiah(todayRevenue),
       icon: ShoppingBag,
     },
     {
       title: "Rata-rata Order",
-      value: `Rp ${(totalRevenue / (orders.length || 1) || 0).toLocaleString()}`,
-      description: "-3.2% penurunan kecil",
+      value: formatRupiah(averageOrder),
+      description: `Dari ${formatNumber(orders.length)} transaksi`,
       icon: TrendingUp,
     },
     {
@@ -137,7 +143,6 @@ export function Dashboard({ menuItems, orders, stockItems }: DashboardProps) {
 
   // Dynamic Recommendations Logic
   const criticalItems = stockItems.filter(i => i.status === 'critical');
-  const conversionRate = (orders.length / (totalScans || 1)) * 100;
   
   const getDynamicRecommendations = () => {
     const recs = [];
@@ -149,7 +154,8 @@ export function Dashboard({ menuItems, orders, stockItems }: DashboardProps) {
         title: "Segera Restock Item Utama",
         description: `Stok ${criticalItems[0].name} dan ${criticalItems.length} item lainnya di bawah ambang batas aman. Segera hubungi supplier!`,
         icon: ShoppingBag,
-        action: "LIHAT INVENTORI"
+        action: "LIHAT INVENTORI",
+        target: "stock"
       });
     }
 
@@ -172,7 +178,8 @@ export function Dashboard({ menuItems, orders, stockItems }: DashboardProps) {
         title: `Bintang Menu: ${topItem[0]}`,
         description: `Terjual paling banyak (${topItem[1].count} porsi). Pertimbangkan membuat "Paket Bundling" menu ini dengan minuman untuk melipatgandakan omset!`,
         icon: TrendingUp,
-        action: "BUAT PAKET MENU"
+        action: "BUAT PAKET MENU",
+        target: "manage-menu"
       });
 
       if (sortedItems.length >= 3) {
@@ -184,7 +191,8 @@ export function Dashboard({ menuItems, orders, stockItems }: DashboardProps) {
             title: `Evaluasi Menu: ${bottomItem[0]}`,
             description: `Sangat jarang dipesan (hanya ${bottomItem[1].count} porsi). Coba berikan diskon, ubah resep, atau perbaiki fotonya di Smart Tag.`,
             icon: ShoppingBag,
-            action: "EDIT MENU"
+            action: "EDIT MENU",
+            target: "manage-menu"
           });
         }
       }
@@ -209,7 +217,8 @@ export function Dashboard({ menuItems, orders, stockItems }: DashboardProps) {
          title: `Bersiap Jam Sibuk (${peakHour}:00 - ${parseInt(peakHour)+1}:00)`,
          description: `Banyak transaksi terjadi di sekitar jam ${peakHour}:00. Pastikan bahan baku sudah disiapkan sebelumnya agar KDS tidak menumpuk.`,
          icon: Users,
-         action: "LIHAT KDS"
+         action: "LIHAT KDS",
+         target: "kds"
       });
     }
 
@@ -224,7 +233,8 @@ export function Dashboard({ menuItems, orders, stockItems }: DashboardProps) {
           title: `Tingkatkan Pesanan di: ${lowZone.name}`,
           description: `Belum ada pesanan dari ${lowZone.name}. Pastikan Smart Tag di area tersebut mudah terlihat oleh pelanggan.`,
           icon: Users,
-          action: "BUAT PROMO ZONA"
+          action: "BUAT PROMO ZONA",
+          target: "promo"
         });
       } else if (topZone.value > lowZone.value * 2 && lowZone.value > 0) {
         recs.push({
@@ -232,7 +242,8 @@ export function Dashboard({ menuItems, orders, stockItems }: DashboardProps) {
           title: `Pemerataan Area: ${lowZone.name}`,
           description: `Pendapatan di ${lowZone.name} tertinggal jauh dari ${topZone.name}. Berikan promo khusus zona ini.`,
           icon: Users,
-          action: "BUAT PROMO ZONA"
+          action: "BUAT PROMO ZONA",
+          target: "promo"
         });
       }
     }
@@ -276,19 +287,19 @@ export function Dashboard({ menuItems, orders, stockItems }: DashboardProps) {
         <Card className="lg:col-span-4 border border-neutral-200 bg-white">
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
-              <CardTitle className="text-base font-semibold">Tren Transaksi Smart Tag</CardTitle>
+              <CardTitle className="text-base font-semibold">Tren Penjualan 7 Hari Terakhir</CardTitle>
               <CardDescription className="text-[11px] text-neutral-500">
-                Perbandingan scan dan konversi order mingguan.
+                Pendapatan harian (sumbu kiri) dan jumlah transaksi (sumbu kanan).
               </CardDescription>
             </div>
             <div className="flex gap-3">
               <div className="flex items-center gap-1.5">
                 <div className="w-2 h-2 rounded-full bg-orange-500"></div>
-                <span className="text-[10px] font-semibold text-neutral-500">Order</span>
+                <span className="text-[10px] font-semibold text-neutral-500">Pendapatan</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <div className="w-2 h-2 rounded-full bg-neutral-400"></div>
-                <span className="text-[10px] font-semibold text-neutral-500">Scan</span>
+                <span className="text-[10px] font-semibold text-neutral-500">Transaksi</span>
               </div>
             </div>
           </CardHeader>
@@ -304,29 +315,40 @@ export function Dashboard({ menuItems, orders, stockItems }: DashboardProps) {
                     tick={{fill: '#737373', fontSize: 11, fontWeight: 600}}
                     dy={10}
                   />
-                  <YAxis 
-                    axisLine={false} 
-                    tickLine={false} 
+                  <YAxis
+                    yAxisId="left"
+                    axisLine={false}
+                    tickLine={false}
                     tick={{fill: '#737373', fontSize: 11}}
-                    tickFormatter={(value) => value >= 1000000 ? `${value/1000000}jt` : value}
+                    tickFormatter={(value) => formatRupiahShort(value).replace('Rp ', '')}
+                  />
+                  <YAxis
+                    yAxisId="right"
+                    orientation="right"
+                    allowDecimals={false}
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{fill: '#a3a3a3', fontSize: 11}}
                   />
                   <Tooltip 
                     cursor={{fill: '#fafafa'}}
                     contentStyle={{ borderRadius: '8px', border: '1px solid #e5e5e5', boxShadow: '0 4px 12px rgba(0,0,0,0.08)', padding: '10px' }}
                     labelStyle={{ fontWeight: 700, marginBottom: '4px', color: '#171717' }}
                   />
-                  <Bar 
-                    dataKey="total" 
+                  <Bar
+                    yAxisId="left"
+                    dataKey="total"
                     name="Pendapatan"
-                    fill="#ea580c" 
-                    radius={[3, 3, 0, 0]} 
+                    fill="#ea580c"
+                    radius={[3, 3, 0, 0]}
                     barSize={18}
                   />
-                  <Bar 
-                    dataKey="scans" 
-                    name="Total Scan"
-                    fill="#a3a3a3" 
-                    radius={[3, 3, 0, 0]} 
+                  <Bar
+                    yAxisId="right"
+                    dataKey="count"
+                    name="Transaksi"
+                    fill="#a3a3a3"
+                    radius={[3, 3, 0, 0]}
                     barSize={18}
                   />
                 </BarChart>
@@ -344,6 +366,9 @@ export function Dashboard({ menuItems, orders, stockItems }: DashboardProps) {
           </CardHeader>
           <CardContent>
             <div className="space-y-5 mt-2">
+              {stockItems.length === 0 && (
+                <p className="text-xs text-neutral-500 py-6 text-center">Belum ada data stok bahan.</p>
+              )}
               {stockItems.slice(0, 5).map((item, idx) => (
                 <div key={idx} className="space-y-2">
                   <div className="flex justify-between items-end">
@@ -369,11 +394,25 @@ export function Dashboard({ menuItems, orders, stockItems }: DashboardProps) {
                 </div>
               ))}
             </div>
-            <div className="mt-8 p-3 rounded-xl bg-orange-50 border border-orange-100">
-              <p className="text-[11px] text-orange-800 leading-relaxed font-medium">
-                <span className="font-bold">Proyeksi:</span> Berdasarkan tren sabtu-minggu, stok <span className="underline italic">Mie Ayam</span> diprediksi habis sebelum jam 7 malam ini.
-              </p>
-            </div>
+            {stockItems.filter(i => i.status === 'critical').length > 0 ? (
+              <div className="mt-8 p-3 rounded-xl bg-orange-50 border border-orange-100">
+                <p className="text-[11px] text-orange-800 leading-relaxed font-medium">
+                  <span className="font-bold">Perlu restock:</span>{' '}
+                  {stockItems
+                    .filter(i => i.status === 'critical')
+                    .slice(0, 3)
+                    .map(i => i.name)
+                    .join(', ')}
+                  {' '}sudah di bawah ambang batas aman.
+                </p>
+              </div>
+            ) : (
+              <div className="mt-8 p-3 rounded-xl bg-green-50 border border-green-100">
+                <p className="text-[11px] text-green-800 leading-relaxed font-medium">
+                  Semua bahan berada di atas ambang batas aman.
+                </p>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
@@ -381,7 +420,17 @@ export function Dashboard({ menuItems, orders, stockItems }: DashboardProps) {
       <div className="grid gap-4 md:grid-cols-3">
         <div className="md:col-span-1 space-y-4">
           <h2 className="text-sm font-bold text-stone-500 uppercase tracking-widest pl-1">Rekomendasi Bisnis</h2>
-          
+
+          {dynamicRecs.length === 0 && (
+            <Card className="border border-dashed border-neutral-200 bg-white">
+              <CardContent className="p-5">
+                <p className="text-xs text-neutral-500">
+                  Belum ada rekomendasi. Data transaksi dan stok masih terlalu sedikit untuk dianalisis.
+                </p>
+              </CardContent>
+            </Card>
+          )}
+
           {dynamicRecs.map((rec, i) => (
             <Card key={i} className={cn(
               "border-none shadow-sm",
@@ -405,9 +454,9 @@ export function Dashboard({ menuItems, orders, stockItems }: DashboardProps) {
                     {rec.description}
                   </p>
                 </div>
-                {rec.action && (
-                  <button 
-                    onClick={() => toast.info(`Membuka: ${rec.action}`)}
+                {rec.action && rec.target && onNavigate && (
+                  <button
+                    onClick={() => onNavigate(rec.target as string)}
                     className={cn(
                       "text-[10px] font-bold mt-2",
                       rec.type === 'info' ? "text-orange-600 hover:underline" : "text-white underline"
@@ -430,6 +479,12 @@ export function Dashboard({ menuItems, orders, stockItems }: DashboardProps) {
           </CardHeader>
           <CardContent>
             <div className="h-[250px] mt-4">
+              {zonePerformance.length === 0 && (
+                <div className="h-full flex items-center justify-center text-xs text-neutral-500">
+                  Belum ada transaksi untuk dihitung per zona.
+                </div>
+              )}
+              {zonePerformance.length > 0 && (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={zonePerformance}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e5e5" />
@@ -452,12 +507,13 @@ export function Dashboard({ menuItems, orders, stockItems }: DashboardProps) {
                   />
                 </BarChart>
               </ResponsiveContainer>
+              )}
             </div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6">
               {zonePerformance.map((zone, idx) => (
                 <div key={idx} className="text-center">
                   <p className="text-[10px] text-neutral-400 font-semibold uppercase tracking-wide">{zone.name}</p>
-                  <p className="text-xs font-semibold text-neutral-900">Rp {zone.value >= 1000000 ? `${(zone.value/1000000).toFixed(1)}jt` : zone.value}</p>
+                  <p className="text-xs font-semibold text-neutral-900">{formatRupiahShort(zone.value)}</p>
                 </div>
               ))}
             </div>

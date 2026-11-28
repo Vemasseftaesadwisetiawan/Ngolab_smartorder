@@ -94,10 +94,11 @@ export function RatingManagement() {
   }, [ratings]);
 
   const filteredRatings = ratings.filter(r => {
-    const matchesSearch = 
-      r.comment.toLowerCase().includes(searchTerm.toLowerCase()) || 
-      r.customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      r.orderId.toLowerCase().includes(searchTerm.toLowerCase());
+    const q = (searchTerm || '').toLowerCase();
+    const matchesSearch =
+      String(r.comment ?? '').toLowerCase().includes(q) ||
+      String(r.customerName ?? '').toLowerCase().includes(q) ||
+      String(r.orderId ?? '').toLowerCase().includes(q);
     
     const matchesStatus = statusFilter === 'Semua' || r.status === statusFilter;
     const matchesRating = ratingFilter === 'Semua' || r.rating === ratingFilter;
@@ -120,7 +121,8 @@ export function RatingManagement() {
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (id: string, name?: string) => {
+    if (!window.confirm(`Hapus rating dari ${name || 'pelanggan ini'}? Tindakan ini tidak bisa dibatalkan.`)) return;
     try {
       const response = await apiFetch(`/api/ratings/${id}`, {
         method: 'DELETE'
@@ -214,7 +216,7 @@ export function RatingManagement() {
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuGroup>
               <DropdownMenuLabel>Status</DropdownMenuLabel>
-              <DropdownMenuItem onClick={() => setStatusFilter('Semua')}>
+              <DropdownMenuItem onClick={() => { setStatusFilter('Semua'); setRatingFilter('Semua'); setSearchTerm(''); }}>
                 <CheckCircle2 size={14} className="mr-2 text-stone-400" />
                 Semua Status
               </DropdownMenuItem>
@@ -326,9 +328,15 @@ export function RatingManagement() {
                   </TableCell>
                   <TableCell>
                     <div className="max-w-xs">
-                      <p className="text-sm text-neutral-700 line-clamp-2">"{rating.comment}"</p>
+                      <p className="text-sm text-neutral-700 line-clamp-2 whitespace-normal">"{rating.comment || '-'}"</p>
                       {rating.menuName && (
-                        <p className="text-[10px] text-neutral-400 mt-1">Menu: {rating.menuName}</p>
+                        <p className="text-[10px] text-neutral-500 mt-1">Menu: {rating.menuName}</p>
+                      )}
+                      {rating.reply && (
+                        <div className="mt-2 rounded-md bg-orange-50 border border-orange-100 px-2 py-1.5">
+                          <p className="text-[10px] font-semibold text-orange-700">Balasan Anda</p>
+                          <p className="text-[11px] text-orange-800 whitespace-normal">{rating.reply}</p>
+                        </div>
                       )}
                     </div>
                   </TableCell>
@@ -380,7 +388,7 @@ export function RatingManagement() {
                             </DropdownMenuItem>
                           )}
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem onClick={() => handleDelete(rating.id)} className="text-red-600">
+                          <DropdownMenuItem onClick={() => handleDelete(rating.id, rating.customerName)} className="text-red-600">
                             Hapus Rating
                           </DropdownMenuItem>
                         </DropdownMenuGroup>
@@ -403,7 +411,7 @@ export function RatingManagement() {
             <Button 
               variant="ghost" 
               size="sm" 
-              onClick={() => setStatusFilter('Semua')}
+              onClick={() => { setStatusFilter('Semua'); setRatingFilter('Semua'); setSearchTerm(''); }}
               className="text-neutral-700 hover:text-neutral-800"
             >
               Reset Filter

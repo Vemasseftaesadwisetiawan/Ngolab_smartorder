@@ -80,7 +80,8 @@ export function StockManagement({ stockItems, setStockItems, searchTerm = '' }: 
   const [selectedUnit, setSelectedUnit] = useState<string>('kg');
   const [isLoading, setIsLoading] = useState(true);
 
-  const effectiveSearchTerm = searchTerm || localSearchTerm;
+  // Pencarian lokal menang atas kata kunci global agar kotak cari tidak beku.
+  const effectiveSearchTerm = localSearchTerm || searchTerm;
 
   useEffect(() => {
     const fetchStock = async () => {
@@ -289,7 +290,7 @@ export function StockManagement({ stockItems, setStockItems, searchTerm = '' }: 
           <Input 
             placeholder="Cari bahan baku..." 
             className="pl-10 bg-white border-neutral-200"
-            value={effectiveSearchTerm}
+            value={localSearchTerm || searchTerm}
             onChange={(e) => setLocalSearchTerm(e.target.value)}
           />
         </div>
@@ -350,7 +351,7 @@ export function StockManagement({ stockItems, setStockItems, searchTerm = '' }: 
                   <div className="grid grid-cols-2 gap-4">
                     <div className="grid gap-2">
                       <Label htmlFor="stock-qty">Stok {editingItem ? 'Saat Ini' : 'Awal'}</Label>
-                      <Input id="stock-qty" name="qty" type="number" step="any" defaultValue={editingItem?.qty} placeholder="0" required />
+                      <Input id="stock-qty" name="qty" type="number" min={0} step="any" defaultValue={editingItem?.qty} placeholder="0" required />
                     </div>
                     <div className="grid gap-2">
                       <Label htmlFor="stock-unit">Satuan</Label>
@@ -370,7 +371,7 @@ export function StockManagement({ stockItems, setStockItems, searchTerm = '' }: 
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor="stock-min">Batas Stok Minimum</Label>
-                    <Input id="stock-min" name="min" type="number" step="any" defaultValue={editingItem?.min} placeholder="10" required />
+                    <Input id="stock-min" name="min" type="number" min={0} step="any" defaultValue={editingItem?.min} placeholder="10" required />
                     <p className="text-[10px] text-stone-400 italic">Sistem akan memberi peringatan jika stok di bawah angka ini.</p>
                   </div>
                   <div className="grid gap-2">

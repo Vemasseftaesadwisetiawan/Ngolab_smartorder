@@ -37,6 +37,7 @@ import {
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { apiFetch } from '@/lib/apiFetch';
+import { formatRupiah } from '@/lib/format';
 
 interface Ingredient {
   stockId: string;
@@ -93,7 +94,7 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
   // Promo States
   const [promoCode, setPromoCode] = useState('');
   const [appliedPromoCode, setAppliedPromoCode] = useState('');
-  const [discountAmountState, setDiscountAmountState] = useState(0);
+  const [appliedPromo, setAppliedPromo] = useState<{ type: string; discount: number } | null>(null);
 
   // Payment States
   const [showPaymentDialog, setShowPaymentDialog] = useState(false);
@@ -145,7 +146,16 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
   const categories = ['Semua', ...Array.from(new Set(menuItems.map(item => item.category)))];
 
   const subtotal = cart.reduce((sum, item) => sum + ((item.promoPrice || item.price) * item.quantity), 0);
-  const discountAmount = discountAmountState;
+  // Diskon dihitung ulang setiap subtotal berubah; dulu nominalnya dibekukan saat
+  // promo diterapkan sehingga total salah setelah item ditambah/dihapus.
+  const discountAmount = appliedPromo
+    ? Math.min(
+        subtotal,
+        appliedPromo.type === 'Persentase' || appliedPromo.type === 'Percentage'
+          ? (subtotal * Number(appliedPromo.discount)) / 100
+          : Number(appliedPromo.discount) || 0
+      )
+    : 0;
   const subtotalAfterDiscount = Math.max(0, subtotal - discountAmount);
   const total = subtotalAfterDiscount;
 
@@ -206,9 +216,9 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
         discount = Number(matched.discount);
       }
 
-      setDiscountAmountState(discount);
+      setAppliedPromo({ type: String(matched.type || ''), discount: Number(matched.discount) || 0 });
       setAppliedPromoCode(inputCode);
-      toast.success(`Promo ${matched.title || inputCode} berhasil diterapkan! Hemat Rp ${discount.toLocaleString('id-ID')}`);
+      toast.success(`Promo ${matched.title || inputCode} diterapkan: hemat ${formatRupiah(discount)}`);
     } catch (err) {
       toast.error("Gagal memvalidasi kode promo");
     }
@@ -405,6 +415,8 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
 
       // 3. Reset form
       setCart([]);
+      setAppliedPromo(null);
+      setAppliedPromoCode('');
       setShowPaymentDialog(false);
       setAmountPaid('');
       setPaymentMethod(null);
@@ -425,6 +437,7 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
   };
 
   const openPayment = (method: 'Cash' | 'QRIS') => {
+    if (isProcessing) return;
     if (cart.length === 0) {
       toast.error('Keranjang masih kosong');
       return;
@@ -451,7 +464,7 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
           </div>
           <Tabs value={activeCategory} onValueChange={setActiveCategory} className="w-auto">
             <TabsList className="bg-stone-100 p-1 flex-wrap h-auto">
-              {categories.slice(0, 5).map(cat => (
+              {categories.map(cat => (
                 <TabsTrigger 
                   key={cat} 
                   value={cat}
@@ -466,20 +479,37 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
 
         <ScrollArea className="flex-1 md:min-h-0 pr-4">
           <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 pb-4">
+            {filteredItems.length === 0 && (
+              <div className="col-span-full py-16 text-center text-sm text-neutral-500">
+                Menu tidak ditemukan. Coba ubah kata kunci atau kategori.
+              </div>
+            )}
             {filteredItems.map(item => {
               const isDeactivated = !item.displayed;
+              const isSoldOut = Number(item.stock) <= 0 || item.status === 'Habis';
+              const isUnavailable = isDeactivated || isSoldOut;
               return (
-                <Card 
-                  key={item.id} 
+                <Card
+                  key={item.id}
+                  role="button"
+                  tabIndex={isUnavailable ? -1 : 0}
+                  aria-disabled={isUnavailable}
                   className={cn(
-                    "group overflow-hidden border border-neutral-200 bg-white transition-colors cursor-pointer",
-                    isDeactivated && "opacity-40"
+                    "group overflow-hidden border border-neutral-200 bg-white transition-colors",
+                    isUnavailable ? "opacity-40 cursor-not-allowed" : "cursor-pointer hover:border-orange-300"
                   )}
-                  onClick={() => !isDeactivated && addToCart(item)}
+                  onClick={() => !isUnavailable && addToCart(item)}
+                  onKeyDown={(e) => {
+                    if (isUnavailable) return;
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      addToCart(item);
+                    }
+                  }}
                 >
                   <div className="aspect-square bg-neutral-100 relative overflow-hidden">
                     <img 
-                      src={item.image || `https://picsum.photos/seed/${item.id}/400/400`} 
+                      src={item.image || '/placeholder-menu.svg'} 
                       alt={item.name}
                       className="w-full h-full object-cover"
                       referrerPolicy="no-referrer"
@@ -500,21 +530,26 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
                       {item.promoPrice ? (
                         <>
                           <Badge className="bg-neutral-900 text-white border-0 mr-1">
-                            Rp {(item.promoPrice || 0).toLocaleString()}
+                            {formatRupiah(item.promoPrice || 0)}
                           </Badge>
                           <Badge variant="outline" className="bg-white text-neutral-400 border-neutral-200 line-through text-[10px]">
-                            Rp {(item.price || 0).toLocaleString()}
+                            {formatRupiah(item.price || 0)}
                           </Badge>
                         </>
                       ) : (
                         <Badge className="bg-white text-neutral-900 border border-neutral-200">
-                          Rp {(item.price || 0).toLocaleString()}
+                          {formatRupiah(item.price || 0)}
                         </Badge>
                       )}
                     </div>
                   </div>
                   <CardContent className="p-3">
-                    <h3 className="font-medium text-neutral-900 truncate text-sm">{item.name}</h3>
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="font-medium text-neutral-900 truncate text-sm">{item.name}</h3>
+                      {isSoldOut && (
+                        <Badge className="bg-red-100 text-red-700 border-0 text-[10px] shrink-0">Habis</Badge>
+                      )}
+                    </div>
                     <p className="text-[11px] text-neutral-500 mt-0.5">{item.category}</p>
                   </CardContent>
                 </Card>
@@ -541,7 +576,11 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
         <div className="px-4 py-3 bg-neutral-50 border-b border-neutral-100 flex items-start justify-between gap-2">
           <div className="flex-1 min-w-0 space-y-2">
             <label className="text-[10px] font-semibold text-neutral-500 uppercase tracking-wide block">Tipe Pesanan</label>
-            <Select value={orderType} onValueChange={(v) => setOrderType(v as 'Dine-In' | 'Takeaway')}>
+            <Select
+              value={orderType}
+              items={[{ value: 'Dine-In', label: 'Dine In' }, { value: 'Takeaway', label: 'Take Away' }]}
+              onValueChange={(v) => setOrderType(v as 'Dine-In' | 'Takeaway')}
+            >
               <SelectTrigger size="sm" className="w-full bg-white">
                 <SelectValue />
               </SelectTrigger>
@@ -552,7 +591,14 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
             </Select>
             {orderType === 'Dine-In' && (
               tables.length > 0 ? (
-                <Select value={selectedTableId} onValueChange={setSelectedTableId}>
+                <Select
+                  value={selectedTableId}
+                  items={tables.map(t => ({
+                    value: t.id,
+                    label: `${t.number}${t.zone ? ` · ${t.zone}` : ''}${t.type === 'Spot' ? ' (Lokasi)' : ''}`,
+                  }))}
+                  onValueChange={setSelectedTableId}
+                >
                   <SelectTrigger size="sm" className="w-full bg-white">
                     <SelectValue placeholder="Pilih meja / lokasi" />
                   </SelectTrigger>
@@ -591,11 +637,11 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
               cart.map(item => (
                 <div key={item.id} className="flex gap-3">
                   <div className="w-10 h-10 rounded-md bg-neutral-100 overflow-hidden shrink-0 border border-neutral-200">
-                    <img src={item.image || `https://picsum.photos/seed/${item.id}/100/100`} alt={item.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                    <img src={item.image || '/placeholder-menu.svg'} alt={item.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <h4 className="text-sm font-medium text-neutral-900 truncate">{item.name}</h4>
-                    <p className="text-[11px] text-neutral-500 font-medium mt-0.5">Rp {((item.promoPrice || item.price || 0) * item.quantity).toLocaleString()}</p>
+                    <p className="text-[11px] text-neutral-500 font-medium mt-0.5">{formatRupiah((item.promoPrice || item.price || 0) * item.quantity)}</p>
                     
                     {/* Optional Note Input */}
                     <div className="mt-2">
@@ -661,17 +707,17 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
           <div className="w-full space-y-2">
             <div className="flex justify-between text-sm text-stone-500">
               <span>Subtotal</span>
-              <span>Rp {(subtotal || 0).toLocaleString()}</span>
+              <span>{formatRupiah(subtotal)}</span>
             </div>
             {discountAmount > 0 && (
               <div className="flex justify-between text-sm text-green-600 font-bold">
                 <span>Diskon {appliedPromoCode ? `(${appliedPromoCode})` : ''}</span>
-                <span>- Rp {(discountAmount || 0).toLocaleString()}</span>
+                <span>- {formatRupiah(discountAmount)}</span>
               </div>
             )}
             <div className="flex justify-between text-lg font-bold text-stone-900 pt-2 border-t border-stone-200">
               <span>Total</span>
-              <span className="text-orange-600">Rp {(total || 0).toLocaleString()}</span>
+              <span className="text-orange-600">{formatRupiah(total)}</span>
             </div>
           </div>
 
@@ -718,7 +764,7 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
             <div className="bg-stone-50 p-4 rounded-xl border border-stone-100">
               <div className="flex justify-between items-center mb-1">
                 <span className="text-sm text-stone-500">Total Tagihan</span>
-                <span className="text-lg font-bold text-stone-900">Rp {(total || 0).toLocaleString()}</span>
+                <span className="text-lg font-bold text-stone-900">{formatRupiah(total)}</span>
               </div>
             </div>
 
@@ -739,18 +785,27 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
                   </div>
                 </div>
 
-                <div className="flex gap-2">
-                  {[total, total + 5000, 50000, 100000].map(val => (
-                    <Button 
-                      key={val}
-                      variant="outline" 
-                      size="sm"
-                      className="text-xs"
-                      onClick={() => setAmountPaid(val.toString())}
-                    >
-                      {val.toLocaleString()}
-                    </Button>
-                  ))}
+                <div className="flex flex-wrap gap-2">
+                  {Array.from(
+                    new Set([
+                      total,
+                      total + 5000,
+                      Math.ceil(total / 50000) * 50000,
+                      Math.ceil(total / 100000) * 100000,
+                    ])
+                  )
+                    .filter(v => v > 0 && v >= total)
+                    .map(val => (
+                      <Button
+                        key={val}
+                        variant="outline"
+                        size="sm"
+                        className="text-xs"
+                        onClick={() => setAmountPaid(String(val))}
+                      >
+                        {val === total ? 'Uang Pas' : formatRupiah(val)}
+                      </Button>
+                    ))}
                 </div>
 
                 <div className={cn(
@@ -765,7 +820,7 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
                       "text-xl font-bold",
                       (parseFloat(amountPaid) || 0) >= total ? "text-green-600" : "text-red-500"
                     )}>
-                      Rp {change.toLocaleString()}
+                      {formatRupiah(change)}
                     </span>
                   </div>
                   {(parseFloat(amountPaid) || 0) < total && (
@@ -780,11 +835,11 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
                 <div className="w-full max-w-[280px] sm:w-64 sm:h-64 rounded-xl overflow-hidden border border-stone-200 mb-4 bg-white">
                   <img 
                     src="/qris-static.jpeg" 
-                    alt="QRIS 4Floorup Restoran" 
+                    alt="QRIS Ngolab" 
                     className="w-full h-full object-contain"
                   />
                 </div>
-                <p className="text-sm font-bold text-stone-900">Scan QRIS 4Floorup Restoran</p>
+                <p className="text-sm font-bold text-stone-900">Scan QRIS Ngolab</p>
                 <p className="text-xs text-stone-500 mt-1 text-center">Tunjukkan QR ke pelanggan untuk pembayaran</p>
               </div>
             )}
@@ -822,7 +877,7 @@ export function POS({ menuItems, setMenuItems, setOrders, stockItems, setStockIt
               {/* Struk thermal 80mm */}
               <div id="pos-receipt" className="bg-white text-black mx-auto w-[300px] font-mono text-[11px] leading-relaxed print:w-[80mm] print:mx-0 print:shadow-none">
                 <div className="text-center">
-                  <p className="text-sm font-bold">NGOLAB BAKSO MAS YANTO</p>
+                  <p className="text-sm font-bold">NGOLAB SMART ORDER</p>
                   <p>Smart Order</p>
                   <p className="border-t border-dashed border-black my-2"></p>
                 </div>

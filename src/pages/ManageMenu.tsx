@@ -54,6 +54,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { cn } from '@/lib/utils';
+import { formatRupiah, localDateKey } from '@/lib/format';
 import { apiFetch } from '@/lib/apiFetch';
 import { EmptyState } from '@/components/ui/empty-state';
 
@@ -102,9 +103,11 @@ export function ManageMenu({ menuItems, setMenuItems, stockItems, searchTerm = '
   const [editAvailabilityType, setEditAvailabilityType] = useState<string>('permanent');
   const [editAvailableFrom, setEditAvailableFrom] = useState<string>('');
   const [editAvailableTo, setEditAvailableTo] = useState<string>('');
-  const today = new Date().toISOString().split('T')[0];
+  // Tanggal lokal, bukan UTC (UTC membuat hitungan salah sebelum 07:00 WIB).
+  const today = localDateKey(new Date());
   
-  const effectiveSearchTerm = searchTerm || localSearchTerm;
+  // Pencarian lokal menang atas kata kunci global agar kotak cari tidak beku.
+  const effectiveSearchTerm = localSearchTerm || searchTerm;
 
   const filteredMenu = useMemo(() => {
     return menuItems.filter(item => {
@@ -151,7 +154,7 @@ export function ManageMenu({ menuItems, setMenuItems, stockItems, searchTerm = '
         status: Number(formData.get('stock')) > 0 ? 'Tersedia' : 'Habis',
         stock: Number(formData.get('stock')),
         description: formData.get('description') as string,
-        image: result.image_url ? `${window.location.origin}${result.image_url}` : `https://picsum.photos/seed/${result.id}/300/300`,
+        image: result.image_url ? `${window.location.origin}${result.image_url}` : '/placeholder-menu.svg',
         ingredients: [],
         availability_type: (formData.get('availability_type') as string) || 'permanent',
         available_from: (formData.get('available_from') as string) || undefined,
@@ -249,7 +252,7 @@ export function ManageMenu({ menuItems, setMenuItems, stockItems, searchTerm = '
           <Input 
             placeholder="Cari menu..." 
             className="pl-10 bg-white border-stone-200"
-            value={effectiveSearchTerm}
+            value={localSearchTerm || searchTerm}
             onChange={(e) => setLocalSearchTerm(e.target.value)}
           />
         </div>
@@ -332,7 +335,7 @@ export function ManageMenu({ menuItems, setMenuItems, stockItems, searchTerm = '
                     </div>
                     <div className="grid gap-2">
                       <Label htmlFor="price">Harga (Rp)</Label>
-                      <Input id="price" name="price" type="number" placeholder="25000" required />
+                      <Input id="price" name="price" type="number" min={0} step={500} placeholder="25000" required />
                     </div>
                   </div>
                   <div className="grid gap-2">
@@ -341,7 +344,7 @@ export function ManageMenu({ menuItems, setMenuItems, stockItems, searchTerm = '
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor="stock">Stok Awal</Label>
-                    <Input id="stock" name="stock" type="number" placeholder="100" />
+                    <Input id="stock" name="stock" type="number" min={0} placeholder="100" />
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor="availability_type">Tipe Ketersediaan</Label>
@@ -369,12 +372,55 @@ export function ManageMenu({ menuItems, setMenuItems, stockItems, searchTerm = '
                   )}
                   <div className="grid gap-2">
                     <Label htmlFor="image" className="text-orange-600 font-semibold">Upload Foto Menu</Label>
-                    <Input id="image" name="image" type="file" accept="image/*" className="cursor-pointer" />
+                    <Input
+                      id="image"
+                      name="image"
+                      type="file"
+                      accept="image/*"
+                      className="cursor-pointer"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) {
+                          setImagePreview('');
+                          return;
+                        }
+                        if (!file.type.startsWith('image/')) {
+                          toast.error('File harus berupa gambar (JPG/PNG).');
+                          e.target.value = '';
+                          return;
+                        }
+                        if (file.size > 2 * 1024 * 1024) {
+                          toast.error('Ukuran foto maksimal 2MB.');
+                          e.target.value = '';
+                          setImagePreview('');
+                          return;
+                        }
+                        setImagePreview(URL.createObjectURL(file));
+                      }}
+                    />
+                    {imagePreview ? (
+                      <img
+                        src={imagePreview}
+                        alt="Pratinjau foto menu"
+                        className="h-24 w-24 rounded-lg object-cover border border-stone-200"
+                      />
+                    ) : null}
                     <p className="text-[10px] text-stone-500 italic">*Format: JPG, PNG. Maksimal 2MB.</p>
                   </div>
                 </div>
                 <DialogFooter>
-                  <Button type="button" variant="outline" onClick={() => setIsAddDialogOpen(false)}>Batal</Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      setIsAddDialogOpen(false);
+                      setImagePreview('');
+                      setAddCategory('Makanan');
+                      setAvailabilityType('permanent');
+                      setAvailableFrom('');
+                      setAvailableTo('');
+                    }}
+                  >Batal</Button>
                   <Button type="submit" className="bg-orange-600 hover:bg-orange-700">Simpan Menu</Button>
                 </DialogFooter>
               </form>
@@ -431,7 +477,7 @@ export function ManageMenu({ menuItems, setMenuItems, stockItems, searchTerm = '
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-lg bg-stone-100 overflow-hidden flex-shrink-0">
                         <img 
-                          src={item.image && item.image.startsWith('/uploads') ? `${window.location.origin}${item.image}` : (item.image || `https://picsum.photos/seed/${item.id}/100/100`)} 
+                          src={item.image && item.image.startsWith('/uploads') ? `${window.location.origin}${item.image}` : (item.image || '/placeholder-menu.svg')} 
                           alt={item.name}
                           className="w-full h-full object-cover"
                           referrerPolicy="no-referrer"
@@ -457,7 +503,7 @@ export function ManageMenu({ menuItems, setMenuItems, stockItems, searchTerm = '
                     {item.description || <span className="italic text-stone-300">Tidak ada deskripsi</span>}
                   </TableCell>
                   <TableCell className="font-mono font-semibold">
-                    Rp {item.price.toLocaleString()}
+                    {formatRupiah(item.price)}
                   </TableCell>
                   <TableCell>
                     <span className={item.stock < 10 ? "text-red-600 font-semibold" : "text-stone-600 font-medium"}>
@@ -573,7 +619,7 @@ export function ManageMenu({ menuItems, setMenuItems, stockItems, searchTerm = '
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor="edit-price">Harga (Rp)</Label>
-                    <Input id="edit-price" name="price" type="number" defaultValue={editingItem.price} required />
+                    <Input id="edit-price" name="price" type="number" min={0} step={500} defaultValue={editingItem.price} required />
                   </div>
                 </div>
                 <div className="grid gap-2">
@@ -582,7 +628,7 @@ export function ManageMenu({ menuItems, setMenuItems, stockItems, searchTerm = '
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="edit-stock">Stok</Label>
-                  <Input id="edit-stock" name="stock" type="number" defaultValue={editingItem.stock} />
+                  <Input id="edit-stock" name="stock" type="number" min={0} defaultValue={editingItem.stock} />
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="edit-availability_type">Tipe Ketersediaan</Label>

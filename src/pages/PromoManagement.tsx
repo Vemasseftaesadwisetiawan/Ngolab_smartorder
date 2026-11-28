@@ -43,6 +43,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { toast } from "sonner";
 import { cn } from '@/lib/utils';
+import { formatRupiah, formatDateID } from '@/lib/format';
 import { apiFetch } from '@/lib/apiFetch';
 import { EmptyState } from '@/components/ui/empty-state';
 
@@ -73,7 +74,8 @@ export function PromoManagement({ promos, setPromos, searchTerm = '' }: PromoMan
   const [editingPromo, setEditingPromo] = useState<Promo | null>(null);
   const [discountType, setDiscountType] = useState('Persentase');
 
-  const effectiveSearchTerm = searchTerm || localSearchTerm;
+  // Pencarian lokal menang atas kata kunci global agar kotak cari tidak beku.
+  const effectiveSearchTerm = localSearchTerm || searchTerm;
 
   const filteredPromos = useMemo(() => {
     return promos.filter(promo => {
@@ -84,7 +86,8 @@ export function PromoManagement({ promos, setPromos, searchTerm = '' }: PromoMan
     });
   }, [promos, effectiveSearchTerm, statusFilter]);
 
-  const handleDeletePromo = async (id: string) => {
+  const handleDeletePromo = async (id: string, title?: string) => {
+    if (!window.confirm(`Hapus promo "${title || 'ini'}"? Tindakan ini tidak bisa dibatalkan.`)) return;
     try {
       const response = await apiFetch(`/api/promos/${id}`, {
         method: 'DELETE'
@@ -203,7 +206,7 @@ export function PromoManagement({ promos, setPromos, searchTerm = '' }: PromoMan
           <Input 
             placeholder="Cari promo atau kode..." 
             className="pl-10 bg-white border-neutral-200"
-            value={effectiveSearchTerm}
+            value={localSearchTerm || searchTerm}
             onChange={(e) => setLocalSearchTerm(e.target.value)}
           />
         </div>
@@ -323,11 +326,15 @@ export function PromoManagement({ promos, setPromos, searchTerm = '' }: PromoMan
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="edit-discountValue">Nilai Potongan</Label>
-                    <Input 
-                      id="edit-discountValue" 
-                      name="discountValue" 
-                      defaultValue={Number(editingPromo.discount)} 
-                      required 
+                    <Input
+                      id="edit-discountValue"
+                      name="discountValue"
+                      type="number"
+                      min={1}
+                      max={editingPromo.type === 'Persentase' ? 100 : undefined}
+                      step="any"
+                      defaultValue={Number(editingPromo.discount)}
+                      required
                     />
                   </div>
                 </div>
@@ -377,9 +384,9 @@ export function PromoManagement({ promos, setPromos, searchTerm = '' }: PromoMan
               <div className="flex items-center gap-2">
                 <Badge className={cn(
                   "font-semibold border-none",
-                  promo.status === 'Active' ? "bg-neutral-100 text-neutral-700" : "bg-neutral-50 text-neutral-500"
+                  promo.status === 'Active' ? "bg-green-50 text-green-700" : "bg-neutral-100 text-neutral-500"
                 )}>
-                  {promo.status}
+                  {promo.status === 'Active' ? 'Aktif' : promo.status === 'Ended' ? 'Berakhir' : promo.status}
                 </Badge>
               </div>
             </div>
@@ -400,7 +407,7 @@ export function PromoManagement({ promos, setPromos, searchTerm = '' }: PromoMan
                         Lihat Statistik
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem className="gap-2 text-red-600" onClick={() => handleDeletePromo(promo.id)}>
+                      <DropdownMenuItem className="gap-2 text-red-600" onClick={() => handleDeletePromo(promo.id, promo.title)}>
                         Hapus
                       </DropdownMenuItem>
                     </DropdownMenuGroup>
@@ -433,19 +440,24 @@ export function PromoManagement({ promos, setPromos, searchTerm = '' }: PromoMan
                       Potongan
                     </div>
                     <p className="font-semibold text-neutral-900">
-                      {promo.type === 'Persentase' ? `${promo.discount}%` : `Rp ${Number(promo.discount).toLocaleString('id-ID')}`}
+                      {promo.type === 'Persentase' ? `${promo.discount}%` : formatRupiah(promo.discount)}
                     </p>
                   </div>
                   <div className="space-y-1">
                     <p className="text-xs text-neutral-400 font-medium">Min. Pembelian</p>
-                    <p className="text-neutral-600 text-sm font-semibold">Rp {promo.minPurchase.toLocaleString()}</p>
+                    <p className="text-neutral-600 text-sm font-semibold">{formatRupiah(promo.minPurchase)}</p>
                   </div>
                 </div>
 
                 <div className="pt-4 border-t border-neutral-50 space-y-3">
                   <div className="flex items-center gap-2 text-xs text-neutral-500">
                     <Calendar size={14} className="text-neutral-400" />
-                    <span>{promo.period}</span>
+                    <span>
+                      {String(promo.period || '')
+                        .split(' - ')
+                        .map(p => formatDateID(p))
+                        .join(' – ')}
+                    </span>
                   </div>
                   <div className="flex items-center gap-2 text-xs text-neutral-500">
                     <CheckCircle2 size={14} className="text-neutral-400" />

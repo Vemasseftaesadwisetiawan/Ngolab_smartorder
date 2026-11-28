@@ -93,11 +93,19 @@ export function KDS({ orders, setOrders, onUpdateStatus }: KDSProps) {
   };
 
   // Filter orders for KDS: only those that aren't finished or ready yet
-  const activeOrders = orders.filter(order => {
-    if (filter === 'Menunggu') return order.status === 'Menunggu';
-    if (filter === 'Sedang Disiapkan') return order.status === 'Sedang Disiapkan';
-    return order.status !== 'Selesai';
-  });
+  const activeOrders = orders
+    .filter(order => {
+      if (filter === 'Menunggu') return order.status === 'Menunggu';
+      if (filter === 'Sedang Disiapkan') return order.status === 'Sedang Disiapkan';
+      return order.status !== 'Selesai';
+    })
+    // Antrean dapur harus FIFO: pesanan terlama tampil paling depan.
+    .slice()
+    .sort((a, b) => {
+      const keyA = String((a as any).createdAt || a.time || '');
+      const keyB = String((b as any).createdAt || b.time || '');
+      return keyA.localeCompare(keyB);
+    });
 
   const updateStatus = (orderId: string, newStatus: Order['status']) => {
     onUpdateStatus(orderId, newStatus);
@@ -211,7 +219,14 @@ export function KDS({ orders, setOrders, onUpdateStatus }: KDSProps) {
                     </div>
                     <div className="flex items-center gap-1.5 mt-1.5 text-[11px] text-stone-500 font-medium">
                       <Clock size={12} className="opacity-80" />
-                      <span>{order.time ? String(order.time).slice(0, 5) : '-'}</span>
+                      <span>{formatTimeID(order.time)}</span>
+                      <span className="text-stone-300">•</span>
+                      <span className={cn(
+                        "font-bold",
+                        isCritical ? "text-red-600" : "text-stone-500"
+                      )}>
+                        {getWaitMinutes(order.time)} mnt
+                      </span>
                     </div>
                   </div>
                   <ChefHat size={20} className={cn(
@@ -238,18 +253,21 @@ export function KDS({ orders, setOrders, onUpdateStatus }: KDSProps) {
                                 </p>
                               </div>
                             )}
-                            {!item.note && order.notes && (
-                              <div className="flex items-start gap-1 p-1.5 bg-rose-50 rounded-lg border border-rose-100 min-w-0">
-                                <AlertCircle size={12} className="text-rose-600 mt-0.5 shrink-0" />
-                                <p className="text-[10px] text-rose-800 font-bold leading-tight uppercase italic break-words whitespace-pre-wrap overflow-hidden">
-                                  {order.notes}
-                                </p>
-                              </div>
-                            )}
                           </div>
                         </div>
                       </div>
                     ))}
+                    {order.notes && (
+                      <div className="flex items-start gap-1.5 p-2 bg-rose-50 rounded-lg border border-rose-100">
+                        <AlertCircle size={13} className="text-rose-600 mt-0.5 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-bold text-rose-700 uppercase">Catatan pesanan</p>
+                          <p className="text-[11px] text-rose-800 font-semibold break-words whitespace-pre-wrap">
+                            {order.notes}
+                          </p>
+                        </div>
+                      </div>
+                    )}
                     {order.voucherCode && (
                       <div className="mt-2 p-2 rounded-lg border border-orange-200 bg-orange-50">
                         <p className="text-[11px] font-bold text-orange-700">Voucher Reward</p>

@@ -4,7 +4,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { Header } from '@/components/layout/Header';
 import { ThemeProvider } from '@/components/theme-provider';
-import { ThemeToggle } from '@/components/theme-toggle';
 import { Dashboard } from '@/pages/Dashboard';
 import { POS } from '@/pages/POS';
 import { KDS } from '@/pages/KDS';
@@ -28,42 +27,12 @@ import { playNotificationChime } from '@/lib/utils';
 import { apiFetch, clearAuthToken, getApiBaseUrl } from '@/lib/apiFetch';
 import { CustomerView } from '@/pages/CustomerView';
 
-// Initial Data
-// Data menu awal sekarang kosong karena langsung mengambil dari Database MySQL
-const initialMenu: any[] = [];
+// Catatan: tidak ada data awal di sisi klien. Semua data menu, pesanan, user,
+// promo, dan stok dimuat dari API. Dulu di sini ada `initialPromos` berisi
+// promo contoh (RAMADHAN20, PELAJAR5K) yang tampil sebagai data asli setiap
+// kali API promo gagal — itu dihapus supaya UI tidak pernah menampilkan data
+// palsu.
 
-const initialOrders: any[] = [];
-
-const initialUsers: any[] = [];
-
-const initialPromos = [
-  { 
-    id: '1', 
-    title: 'Promo Ramadhan Berkah', 
-    code: 'RAMADHAN20', 
-    discount: '20%', 
-    type: 'Percentage', 
-    period: '2024-03-10 - 2024-04-10', 
-    status: 'Active', 
-    usageCount: 124, 
-    maxUsage: 500, 
-    minPurchase: 50000 
-  },
-  { 
-    id: '2', 
-    title: 'Diskon Pelajar', 
-    code: 'PELAJAR5K', 
-    discount: 'Rp 5.000', 
-    type: 'Fixed', 
-    period: '2024-01-01 - 2025-12-31', 
-    status: 'Active', 
-    usageCount: 850, 
-    maxUsage: null, 
-    minPurchase: 20000 
-  },
-];
-
-const initialStock: any[] = [];
 
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
@@ -78,18 +47,17 @@ export default function App() {
   
   // Global State
   const [menuItems, setMenuItems] = useState<any[]>([]);
-  const [orders, setOrders] = useState(initialOrders);
-  const [users, setUsers] = useState(initialUsers);
+  const [orders, setOrders] = useState<any[]>([]);
+  const [users, setUsers] = useState<any[]>([]);
   const [promos, setPromos] = useState<any[]>([]);
-  const [stockItems, setStockItems] = useState(initialStock);
+  const [stockItems, setStockItems] = useState<any[]>([]);
 
   // Helper to refresh menu items from API
   const refreshMenu = () => {
     apiFetch('/api/menu')
       .then(res => res.json())
       .then(data => {
-        if (data && !data.error && data.length > 0) {
-          const baseUrl = getApiBaseUrl();
+        if (data && !data.error && Array.isArray(data)) {
           const menuDariDatabase = data.map((item: any) => ({
             id: String(item.id),
             name: item.name,
@@ -100,7 +68,9 @@ export default function App() {
             displayed: item.displayed !== undefined ? Boolean(item.displayed) : true,
             description: item.description || '',
             promoPrice: item.promoPrice ? Number(item.promoPrice) : undefined,
-            image: item.image_url ? `${window.location.origin}${item.image_url}` : `https://picsum.photos/seed/${item.id}/300/300`,
+            image: item.image_url
+              ? `${window.location.origin}${item.image_url}`
+              : '/placeholder-menu.svg',
             ingredients: (item.ingredients || []).map((ing: any) => ({
               ...ing,
               stockId: String(ing.stockId)
@@ -153,12 +123,12 @@ export default function App() {
         if (data && !data.error) {
           setPromos(data);
         } else {
-          setPromos(initialPromos);
+          setPromos([]);
         }
       })
       .catch(err => {
         console.error("Gagal memanggil API Promos.", err);
-        setPromos(initialPromos);
+        setPromos([]);
       });
 
   }, []);
@@ -273,13 +243,11 @@ export default function App() {
   }, [activePage]);
 
   const handleLogin = (role: string) => {
-    console.log('handleLogin called with role:', role);
     setIsAuthenticated(true);
     setUserRole(role);
     // Simpan sesi ke memori browser agar tidak hilang saat di-refresh
     localStorage.setItem('smartorder_auth', 'true');
     localStorage.setItem('smartorder_role', role);
-    console.log('Saved to localStorage:', localStorage.getItem('smartorder_role'));
 
     // Simpan user lengkap untuk halaman Profil (ditulis oleh Login via onLoginUser)
     // (kompatibilitas: kalau sudah ada, biarkan)
@@ -324,9 +292,22 @@ export default function App() {
     }
   };
 
+  // Tautan QR meja membawa ?meja=<nomor>&zona=<zona>; pelanggan harus melihat
+  // halaman pelanggan, bukan form login admin.
+  if (new URLSearchParams(window.location.search).get('meja')) {
+    return (
+      <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false}>
+        <div className="min-h-screen bg-stone-50 text-stone-900 font-sans">
+          <CustomerView />
+          <Toaster position="top-right" />
+        </div>
+      </ThemeProvider>
+    );
+  }
+
   if (window.location.pathname === '/ratings-input') {
     return (
-      <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+      <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} forcedTheme="light">
         <div className="flex h-screen bg-stone-50 overflow-hidden text-stone-900 font-sans">
           <RatingInput />
           <Toaster position="top-right" />
@@ -336,7 +317,7 @@ export default function App() {
   }
 
   return (
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+    <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} forcedTheme="light">
       <div className="flex h-screen bg-stone-50 overflow-hidden text-stone-900 font-sans">
       {!isAuthenticated ? (
         <Login onLogin={handleLogin} />
@@ -380,6 +361,7 @@ export default function App() {
                   onVerifyPaymentProof={handleVerifyPaymentProof}
                   userRole={userRole}
                   refreshMenu={refreshMenu}
+                  onNavigate={setActivePage}
                 />
               </div>
             </main>
@@ -409,7 +391,8 @@ function MainContent({
   onUpdateStatus,
   onVerifyPaymentProof,
   userRole,
-  refreshMenu
+  refreshMenu,
+  onNavigate
 }: any) {
   // Access Control Logic
   const canAccess = (roles: string[]) => {
@@ -420,7 +403,7 @@ function MainContent({
 
   switch (page) {
     case 'dashboard': 
-      return canAccess(['Admin', 'Kasir', 'Koki']) ? <Dashboard menuItems={menuItems} orders={orders} stockItems={stockItems} /> : <div className="text-center py-20 text-stone-500">Anda tidak memiliki akses ke halaman ini.</div>;
+      return canAccess(['Admin', 'Kasir', 'Koki']) ? <Dashboard menuItems={menuItems} orders={orders} stockItems={stockItems} onNavigate={onNavigate} /> : <div className="text-center py-20 text-stone-500">Anda tidak memiliki akses ke halaman ini.</div>;
     case 'pos':
       return canAccess(['Admin', 'Kasir']) ? <POS menuItems={menuItems} setMenuItems={setMenuItems} setOrders={setOrders} stockItems={stockItems} setStockItems={setStockItems} /> : <div className="text-center py-20 text-stone-500">Akses Terminal POS hanya untuk Kasir.</div>;
     case 'kds':
@@ -449,7 +432,7 @@ function MainContent({
       return canAccess(['Admin', 'Kasir', 'Koki']) ? <RatingManagement /> : <div className="text-center py-20 text-stone-500">Anda tidak memiliki akses ke halaman ini.</div>;
     case 'profile':
       return <Profile userRole={userRole} />;
-    default: 
-      return <Dashboard menuItems={menuItems} orders={orders} stockItems={stockItems} />;
+    default:
+      return <Dashboard menuItems={menuItems} orders={orders} stockItems={stockItems} onNavigate={onNavigate} />;
   }
 }

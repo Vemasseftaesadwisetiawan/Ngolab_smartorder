@@ -26,6 +26,8 @@ import {
 } from "@/components/ui/table";
 import { cn } from '@/lib/utils';
 import { apiFetch } from '@/lib/apiFetch';
+import { toast } from 'sonner';
+import { formatRupiah, formatDateID, downloadTextFile, csvCell, statusLabel } from '@/lib/format';
 import { 
   BarChart, 
   Bar, 
@@ -40,21 +42,6 @@ import {
   AreaChart,
   Area
 } from 'recharts';
-
-const bestSellers = [
-  { name: 'Bakso Malang Spesial', sold: 452, revenue: 11300000, trend: '+12%' },
-  { name: 'Mie Yamin Komplit', sold: 312, revenue: 7800000, trend: '+5%' },
-  { name: 'Bakso Urat Jumbo', sold: 245, revenue: 6125000, trend: '-2%' },
-  { name: 'Es Teh Manis', sold: 580, revenue: 2900000, trend: '+18%' },
-  { name: 'Pangsit Goreng', sold: 198, revenue: 1980000, trend: '+8%' },
-];
-
-const monthlySales = [
-  { month: 'Jan', sales: 45000000 },
-  { month: 'Feb', sales: 52000000 },
-  { month: 'Mar', sales: 48000000 },
-  { month: 'Apr', sales: 61000000 },
-];
 
 interface OrderItem {
   name: string;
@@ -187,10 +174,37 @@ export function SalesReport({ orders }: SalesReportProps) {
     });
 
     return Object.entries(counts)
-      .map(([name, data]) => ({ name, ...data, trend: '+0%' }))
+      .map(([name, data]) => ({ name, ...data }))
       .sort((a, b) => b.sold - a.sold)
       .slice(0, 5);
   }, [filteredOrders]);
+
+  // Tren pendapatan per bulan dihitung dari transaksi pada rentang yang dipilih.
+  const monthlySales = useMemo(() => {
+    const buckets: Record<string, number> = {};
+    filteredOrders.forEach(order => {
+      const raw = String(order.date || '').slice(0, 10);
+      const key = /^\d{4}-\d{2}/.test(raw) ? raw.slice(0, 7) : null;
+      if (!key) return;
+      buckets[key] = (buckets[key] || 0) + (Number(order.total) || 0);
+    });
+    return Object.entries(buckets)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, sales]) => {
+        const [y, m] = key.split('-');
+        const label = new Date(Number(y), Number(m) - 1, 1)
+          .toLocaleDateString('id-ID', { month: 'short', year: '2-digit' });
+        return { month: label, sales };
+      });
+  }, [filteredOrders]);
+
+  const monthlyGrowth = useMemo(() => {
+    if (monthlySales.length < 2) return null;
+    const prev = monthlySales[monthlySales.length - 2].sales;
+    const last = monthlySales[monthlySales.length - 1].sales;
+    if (!prev) return null;
+    return ((last - prev) / prev) * 100;
+  }, [monthlySales]);
 
   const derivedCategoryData = useMemo(() => {
     const categories: Record<string, number> = { 'Bakso': 0, 'Mie Ayam': 0, 'Minuman': 0, 'Lainnya': 0 };
@@ -377,7 +391,7 @@ export function SalesReport({ orders }: SalesReportProps) {
                 <div>
                   <p className="text-[10px] font-semibold text-neutral-500">Pelanggan Baru</p>
                   <h3 className="text-lg font-bold text-neutral-900">{newCustomerCount}</h3>
-                  <p className="text-[10px] text-neutral-500">35% retensi</p>
+                  <p className="text-[10px] text-neutral-500">Pelanggan pertama kali transaksi</p>
                 </div>
               </div>
             </CardContent>
@@ -390,14 +404,32 @@ export function SalesReport({ orders }: SalesReportProps) {
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
                 <CardTitle>Tren Penjualan Bulanan</CardTitle>
-                <CardDescription>Visualisasi pertumbuhan pendapatan sepanjang 2024</CardDescription>
+                <CardDescription>
+                  Pendapatan per bulan pada periode {dateRangeLabels[dateRange]}
+                </CardDescription>
               </div>
-              <Badge variant="outline" className="border-green-200 text-green-600 bg-green-50">
-                Positif +15%
-              </Badge>
+              {monthlyGrowth !== null && (
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    "border",
+                    monthlyGrowth >= 0
+                      ? "border-green-200 text-green-600 bg-green-50"
+                      : "border-red-200 text-red-600 bg-red-50"
+                  )}
+                >
+                  {monthlyGrowth >= 0 ? 'Naik' : 'Turun'} {Math.abs(monthlyGrowth).toFixed(1)}%
+                </Badge>
+              )}
             </CardHeader>
             <CardContent>
               <div className="h-[300px]">
+                {monthlySales.length === 0 && (
+                  <div className="h-full flex items-center justify-center text-xs text-neutral-500">
+                    Belum ada transaksi pada periode ini.
+                  </div>
+                )}
+                {monthlySales.length > 0 && (
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={monthlySales}>
                     <defs>
@@ -427,6 +459,7 @@ export function SalesReport({ orders }: SalesReportProps) {
                     />
                   </AreaChart>
                 </ResponsiveContainer>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -563,7 +596,24 @@ export function SalesReport({ orders }: SalesReportProps) {
               <CardTitle>Ringkasan Transaksi Terakhir</CardTitle>
               <CardDescription>Update aktifitas penjualan secara real-time</CardDescription>
             </div>
-            <Button variant="outline" className="gap-2 border-stone-200">
+            <Button
+              variant="outline"
+              className="gap-2 border-stone-200"
+              onClick={() => {
+                if (filteredOrders.length === 0) {
+                  toast.info('Tidak ada transaksi untuk diekspor pada periode ini.');
+                  return;
+                }
+                const header = ['ID', 'Tanggal', 'Waktu', 'Meja', 'Tipe', 'Metode Bayar', 'Status', 'Total'];
+                const rows = filteredOrders.map(o => [
+                  o.id, o.date || '', o.time || '', o.table || 'Walk-in', o.type || '',
+                  o.paymentMethod || '', o.status || '', o.total,
+                ]);
+                const csv = [header, ...rows].map(r => r.map(csvCell).join(',')).join('\n');
+                downloadTextFile(`laporan-penjualan-${dateRange}-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+                toast.success(`${filteredOrders.length} transaksi diekspor.`);
+              }}
+            >
               <FileText size={18} />
               Ekspor Laporan
             </Button>
@@ -588,7 +638,7 @@ export function SalesReport({ orders }: SalesReportProps) {
                       #{order.id}
                     </TableCell>
                     <TableCell className="text-stone-700 font-medium">{order.table || 'Walk-in'}</TableCell>
-                    <TableCell className="text-stone-500 text-xs">{order.date || '-'} {order.time}</TableCell>
+                    <TableCell className="text-stone-500 text-xs">{formatDateID(order.date)} · {order.time || '-'}</TableCell>
                     <TableCell>
                       <Badge variant="outline" className={cn(
                         "font-bold text-[10px] border-stone-200",
@@ -633,7 +683,9 @@ export function SalesReport({ orders }: SalesReportProps) {
       <div className="hidden print:block font-sans text-stone-900 bg-white max-w-4xl mx-auto p-4 leading-relaxed">
         {/* Header */}
         <div className="text-center border-b-2 border-stone-900 pb-4 mb-6">
-          <h1 className="text-2xl font-black uppercase tracking-wider">Laporan Penjualan Harian</h1>
+          <h1 className="text-2xl font-black uppercase tracking-wider">
+            Laporan Penjualan {dateRange === 'today' ? 'Harian' : dateRange === 'week' ? 'Mingguan' : dateRange === 'month' ? 'Bulanan' : 'Periode'}
+          </h1>
           <h2 className="text-base font-bold text-stone-600 mt-1">ngolab</h2>
           <p className="text-[10px] text-stone-400 mt-1">Smart Order System • F&B Platform</p>
         </div>
@@ -643,11 +695,11 @@ export function SalesReport({ orders }: SalesReportProps) {
           <div className="space-y-1">
             <p><strong>Periode Laporan:</strong> {dateRangeLabels[dateRange]}</p>
             {dateRange === 'custom' && <p><strong>Tanggal Kustom:</strong> {new Date(customDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</p>}
-            <p><strong>Total Transaksi:</strong> {filteredOrders.length} Pesanan Sukses</p>
+            <p><strong>Total Transaksi:</strong> {filteredOrders.length} pesanan ({filteredOrders.filter(o => o.status === 'Selesai').length} selesai)</p>
           </div>
           <div className="text-right space-y-1">
             <p><strong>Tanggal Cetak:</strong> {new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</p>
-            <p><strong>Petugas / Operator:</strong> Admin Yanto</p>
+            <p><strong>Petugas / Operator:</strong> {localStorage.getItem('smartorder_role') || '-'}</p>
           </div>
         </div>
 

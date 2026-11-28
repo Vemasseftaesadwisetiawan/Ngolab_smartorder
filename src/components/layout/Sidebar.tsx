@@ -36,17 +36,17 @@ interface SidebarProps {
 const navItems = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['Admin', 'Kasir', 'Koki'] },
   { id: 'pos', label: 'POS Terminal', icon: ShoppingCart, roles: ['Admin', 'Kasir'] },
-  { id: 'kds', label: 'Kitchen System (KDS)', icon: ChefHat, roles: ['Admin', 'Koki'] },
+  { id: 'kds', label: 'Kitchen Display (KDS)', icon: ChefHat, roles: ['Admin', 'Koki'] },
   { id: 'menu-catalog', label: 'Katalog Menu', icon: BookOpen, roles: ['Admin', 'Kasir', 'Koki'] },
   { id: 'manage-menu', label: 'Kelola Menu', icon: UtensilsCrossed, roles: ['Admin'] },
   { id: 'recipe', label: 'Kelola Resep', icon: CookingPot, roles: ['Admin', 'Koki'] },
   { id: 'manage-tables', label: 'Smart Tag / Meja', icon: QrCode, roles: ['Admin'] },
-  { id: 'stock', label: 'Stok Bahan', icon: Package, roles: ['Admin', 'Kasir', 'Koki'] },
+  { id: 'stock', label: 'Stok Bahan Baku', icon: Package, roles: ['Admin', 'Kasir', 'Koki'] },
   { id: 'history', label: 'Histori Transaksi', icon: History, roles: ['Admin', 'Kasir', 'Koki'] },
   { id: 'promo', label: 'Kelola Promo', icon: TicketPercent, roles: ['Admin'] },
   { id: 'reports', label: 'Laporan Penjualan', icon: BarChart3, roles: ['Admin', 'Kasir', 'Koki'] },
   { id: 'ratings', label: 'Rating & Ulasan', icon: Star, roles: ['Admin', 'Kasir', 'Koki'] },
-  { id: 'points', label: 'Kelola Poin', icon: Coins, roles: ['Admin'] },
+  { id: 'points', label: 'Kelola Poin & Rewards', icon: Coins, roles: ['Admin'] },
   { id: 'users', label: 'Kelola User', icon: Users, roles: ['Admin'] },
   { id: 'profile', label: 'Profil', icon: UserCircle, roles: ['Admin', 'Kasir', 'Koki'] },
 ];
@@ -70,7 +70,7 @@ export function Sidebar({ activePage, setActivePage, collapsed, setCollapsed, on
               NL
             </div>
             <div className="flex flex-col leading-tight">
-              <span className="text-sm font-semibold tracking-tight text-white">ngolab</span>
+              <span className="text-sm font-semibold tracking-tight text-white">Ngolab</span>
               <span className="text-[10px] text-neutral-400 font-medium">Smart Order</span>
             </div>
           </div>
@@ -86,7 +86,7 @@ export function Sidebar({ activePage, setActivePage, collapsed, setCollapsed, on
           variant="ghost" 
           size="icon" 
           onClick={() => setCollapsed(!collapsed)}
-          className="hidden md:flex text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors"
+          className="flex text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors"
         >
           {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
         </Button>
@@ -109,6 +109,7 @@ export function Sidebar({ activePage, setActivePage, collapsed, setCollapsed, on
                   collapsed && "justify-center px-0 py-2"
                 )}
                 onClick={() => setActivePage(item.id)}
+                aria-current={isActive ? 'page' : undefined}
               >
                 <Icon size={18} className={cn(
                   "flex-shrink-0",

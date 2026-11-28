@@ -45,6 +45,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from '@/lib/utils';
+import { formatRupiah, localDateKey } from '@/lib/format';
 import { toast } from "sonner";
 import { apiFetch } from '@/lib/apiFetch';
 
@@ -83,7 +84,8 @@ export function MenuCatalog({
   const [activeCategory, setActiveCategory] = useState('Semua');
   const [localSearchTerm, setLocalSearchTerm] = useState('');
 
-  const effectiveSearchTerm = searchTerm || localSearchTerm;
+  // Pencarian lokal menang atas kata kunci global agar kotak cari tidak beku.
+  const effectiveSearchTerm = localSearchTerm || searchTerm;
 
   const isAdmin = userRole === 'Admin' || userRole === 'Owner' || userRole === 'Manager';
   const isStaff = userRole === 'Staff' || userRole === 'Koki' || userRole === 'Kasir' || userRole === 'Koki';
@@ -201,7 +203,8 @@ export function MenuCatalog({
     return 0;
   });
 
-  const today = new Date().toISOString().split('T')[0];
+  // Tanggal lokal (bukan UTC) supaya jadwal menu tidak salah hari sebelum 07:00 WIB.
+  const today = localDateKey(new Date());
   const scheduledToday = filteredItems.filter(item => 
     item.availability_type === 'scheduled' && 
     item.available_from && 
@@ -246,7 +249,18 @@ export function MenuCatalog({
         </div>
 
         {activeTab === 'promo' && isAdmin && (
-          <Dialog open={isPromoDialogOpen} onOpenChange={setIsPromoDialogOpen}>
+          <Dialog
+            open={isPromoDialogOpen}
+            onOpenChange={(open) => {
+              setIsPromoDialogOpen(open);
+              // Reset saat ditutup: dulu pilihan produk & harga promo terbawa ke
+              // pembukaan berikutnya dan bisa menimpa promo produk lain.
+              if (!open) {
+                setSelectedItemForPromo(null);
+                setPromoPriceInput('');
+              }
+            }}
+          >
             <DialogTrigger
               render={
                 <Button className="bg-orange-600 hover:bg-orange-700 gap-2 rounded-xl">
@@ -262,7 +276,9 @@ export function MenuCatalog({
               <form onSubmit={handleUpdatePromo} className="space-y-4 py-4">
                 <div className="space-y-2">
                   <Label>Pilih Produk</Label>
-                  <Select 
+                  <Select
+                    value={selectedItemForPromo?.id ?? null}
+                    items={menuItems.map(i => ({ value: i.id, label: i.name }))}
                     onValueChange={(val) => {
                       const item = menuItems.find(i => i.id === val);
                       setSelectedItemForPromo(item || null);
@@ -274,7 +290,7 @@ export function MenuCatalog({
                     <SelectContent className="bg-white">
                       {menuItems.map(item => (
                         <SelectItem key={item.id} value={item.id}>
-                          {item.name} (Rp {item.price.toLocaleString()})
+                          {item.name} ({formatRupiah(item.price)})
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -286,7 +302,7 @@ export function MenuCatalog({
                     <div className="bg-stone-50 p-4 rounded-xl space-y-2 border border-stone-100">
                       <div className="flex justify-between text-sm">
                         <span className="text-stone-500">Harga Normal:</span>
-                        <span className="font-bold text-stone-900">Rp {selectedItemForPromo.price.toLocaleString()}</span>
+                        <span className="font-bold text-stone-900">{formatRupiah(selectedItemForPromo.price)}</span>
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="promoPriceInput">Harga Promo (Diskon)</Label>
@@ -356,7 +372,7 @@ export function MenuCatalog({
               <Input 
                 placeholder="Cari menu..." 
                 className="pl-10 bg-white border-stone-200 focus:ring-orange-500"
-                value={effectiveSearchTerm}
+                value={localSearchTerm || searchTerm}
                 onChange={(e) => setLocalSearchTerm(e.target.value)}
               />
             </div>
@@ -386,7 +402,7 @@ export function MenuCatalog({
                   )}>
                     <div className="relative aspect-[4/3] overflow-hidden">
                       <img 
-                        src={item.image || `https://picsum.photos/seed/${item.id}/400/300`} 
+                        src={item.image || '/placeholder-menu.svg'} 
                         alt={item.name} 
                         className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
                         referrerPolicy="no-referrer"
@@ -427,24 +443,28 @@ export function MenuCatalog({
                     <CardContent className="p-5">
                       <div className="flex justify-between items-start mb-2">
                         <h3 className="font-bold text-lg text-stone-900 line-clamp-1">{item.name}</h3>
-                        <div className="flex items-center gap-1 text-orange-500">
-                          <Star size={14} fill="currentColor" />
-                          <span className="text-xs font-bold">{item.rating || 4.5}</span>
-                        </div>
+                        {item.rating ? (
+                          <div className="flex items-center gap-1 text-orange-500">
+                            <Star size={14} fill="currentColor" />
+                            <span className="text-xs font-bold">{item.rating}</span>
+                          </div>
+                        ) : null}
                       </div>
                       <p className="text-stone-500 text-sm mb-4 line-clamp-2 h-10">{item.description}</p>
                       <div className="flex items-end justify-between">
                         <div className="flex flex-col">
                           {item.promoPrice ? (
                             <>
-                              <span className="text-xs text-stone-400 line-through">Rp {item.price.toLocaleString()}</span>
-                              <span className="text-xl font-bold text-orange-600">Rp {item.promoPrice.toLocaleString()}</span>
+                              <span className="text-xs text-stone-400 line-through">{formatRupiah(item.price)}</span>
+                              <span className="text-xl font-bold text-orange-600">{formatRupiah(item.promoPrice)}</span>
                             </>
                           ) : (
-                            <span className="text-xl font-bold text-stone-900">Rp {item.price.toLocaleString()}</span>
+                            <span className="text-xl font-bold text-stone-900">{formatRupiah(item.price)}</span>
                           )}
                         </div>
-                        <span className="text-xs text-stone-400">{item.reviews || 0} ulasan</span>
+                        <span className="text-xs text-stone-500">
+                          {item.reviews ? `${item.reviews} ulasan` : 'Belum ada ulasan'}
+                        </span>
                       </div>
                     </CardContent>
                     <CardFooter className="p-5 pt-0">
@@ -463,12 +483,7 @@ export function MenuCatalog({
                             <><Eye size={18} /> Tampilkan Menu</>
                           )}
                         </Button>
-                      ) : (
-                        <Button className="w-full bg-stone-900 hover:bg-stone-800 rounded-xl gap-2">
-                          <ShoppingCart size={18} />
-                          Pesan Sekarang
-                        </Button>
-                      )}
+                      ) : null}
                     </CardFooter>
                   </Card>
                 ))}
@@ -481,7 +496,7 @@ export function MenuCatalog({
               )}>
                 <div className="relative aspect-[4/3] overflow-hidden">
                   <img 
-                    src={item.image || `https://picsum.photos/seed/${item.id}/400/300`} 
+                    src={item.image || '/placeholder-menu.svg'} 
                     alt={item.name} 
                     className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
                     referrerPolicy="no-referrer"
@@ -528,11 +543,11 @@ export function MenuCatalog({
                     <div className="flex flex-col">
                       {item.promoPrice ? (
                         <>
-                          <span className="text-xs text-stone-400 line-through">Rp {item.price.toLocaleString()}</span>
-                          <span className="text-xl font-bold text-orange-600">Rp {item.promoPrice.toLocaleString()}</span>
+                          <span className="text-xs text-stone-400 line-through">{formatRupiah(item.price)}</span>
+                          <span className="text-xl font-bold text-orange-600">{formatRupiah(item.promoPrice)}</span>
                         </>
                       ) : (
-                        <span className="text-xl font-bold text-stone-900">Rp {item.price.toLocaleString()}</span>
+                        <span className="text-xl font-bold text-stone-900">{formatRupiah(item.price)}</span>
                       )}
                     </div>
                     <span className="text-xs text-stone-400">{item.reviews || 0} ulasan</span>
@@ -590,7 +605,7 @@ export function MenuCatalog({
                   <div className="grid grid-cols-2 gap-4">
                     <div className="p-3 bg-stone-50 rounded-xl border border-stone-100 flex flex-col">
                       <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-1">Harga Normal</span>
-                      <span className="text-sm font-bold text-stone-600 line-through">Rp {item.price.toLocaleString()}</span>
+                      <span className="text-sm font-bold text-stone-600 line-through">{formatRupiah(item.price)}</span>
                     </div>
                     <div className="p-3 bg-orange-50 rounded-xl border border-orange-100 flex flex-col">
                       <span className="text-[10px] font-bold text-orange-400 uppercase tracking-wider mb-1">Harga Promo</span>
@@ -667,7 +682,7 @@ export function MenuCatalog({
                     className="flex flex-col items-center gap-2 p-3 rounded-2xl border border-stone-100 hover:border-orange-500 hover:bg-orange-50/50 transition-all shrink-0 w-32"
                   >
                     <div className="w-16 h-16 rounded-xl bg-stone-100 overflow-hidden">
-                      <img src={item.image || `https://picsum.photos/seed/${item.id}/100/100`} alt="" className="w-full h-full object-cover" />
+                      <img src={item.image || '/placeholder-menu.svg'} alt="" className="w-full h-full object-cover" />
                     </div>
                     <span className="text-[11px] font-bold text-stone-700 text-center line-clamp-1">{item.name}</span>
                   </button>
