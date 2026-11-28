@@ -116,7 +116,7 @@ export function TransactionHistory({ orders, searchTerm = '', onVerifyPaymentPro
       return;
     }
 
-    const itemsHtml = trx.items.map(item => `
+    const itemsHtml = (trx.items || []).map(item => `
       <div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 12px;">
         <span style="flex: 1;">${item.quantity}x ${item.name}</span>
         <span style="margin-left: 16px;">Rp ${(item.price * item.quantity).toLocaleString()}</span>
@@ -191,9 +191,11 @@ export function TransactionHistory({ orders, searchTerm = '', onVerifyPaymentPro
 
   const filteredTransactions = useMemo(() => {
     return orders.filter(order => {
-      const matchesSearch = order.id.toLowerCase().includes(effectiveSearchTerm.toLowerCase()) ||
-        order.table.toLowerCase().includes(effectiveSearchTerm.toLowerCase()) ||
-        order.items.some(item => item.name.toLowerCase().includes(effectiveSearchTerm.toLowerCase()));
+      const q = effectiveSearchTerm.toLowerCase();
+      const matchesSearch =
+        String(order.id ?? '').toLowerCase().includes(q) ||
+        String(order.table ?? '').toLowerCase().includes(q) ||
+        (order.items || []).some((item: any) => String(item.name ?? '').toLowerCase().includes(q));
 
       const matchesStatus = statusFilter === 'Semua' || 
         (statusFilter === 'Success' && (order.status === 'Selesai' || order.status === 'Siap Disajikan')) || 
@@ -552,7 +554,7 @@ export function TransactionHistory({ orders, searchTerm = '', onVerifyPaymentPro
               <div className="space-y-3">
                 <p className="text-xs text-neutral-400 uppercase font-bold tracking-wider">Item Pesanan</p>
                 <div className="space-y-3">
-                  {selectedTrx.items.map((item, idx) => (
+                  {(selectedTrx.items || []).map((item, idx) => (
                     <div key={idx} className="space-y-1">
                       <div className="flex justify-between text-sm">
                         <span className="text-neutral-600">

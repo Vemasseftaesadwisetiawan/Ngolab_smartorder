@@ -87,19 +87,20 @@ export function SalesReport({ orders }: SalesReportProps) {
   };
 
   // Helper to parse date string: "YYYY-MM-DD" (dari backend) atau "DD/MM/YYYY"
-  const parseDate = (dateStr?: string): Date | null => {
-    if (!dateStr) return null;
+  const parseDate = (dateStr?: string | number): Date | null => {
+    if (dateStr === null || dateStr === undefined || dateStr === '') return null;
+    const raw = String(dateStr);
     // YYYY-MM-DD (format backend fmtDateTime)
-    if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-      const [y, m, d] = dateStr.split('-').map(Number);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+      const [y, m, d] = raw.split('-').map(Number);
       return new Date(y, m - 1, d);
     }
     // DD/MM/YYYY (format id-ID)
-    if (dateStr.includes('/')) {
-      const [day, month, year] = dateStr.split('/').map(Number);
+    if (raw.includes('/')) {
+      const [day, month, year] = raw.split('/').map(Number);
       return new Date(year, month - 1, day);
     }
-    const d = new Date(dateStr);
+    const d = new Date(raw);
     return isNaN(d.getTime()) ? null : d;
   };
 
@@ -166,7 +167,7 @@ export function SalesReport({ orders }: SalesReportProps) {
   const derivedBestSellers = useMemo(() => {
     const counts: Record<string, { sold: number, revenue: number }> = {};
     filteredOrders.forEach(order => {
-      order.items.forEach(item => {
+      (order.items || []).forEach(item => {
         if (!counts[item.name]) counts[item.name] = { sold: 0, revenue: 0 };
         counts[item.name].sold += item.quantity;
         counts[item.name].revenue += item.quantity * item.price;
@@ -211,9 +212,9 @@ export function SalesReport({ orders }: SalesReportProps) {
     let totalItems = 0;
 
     filteredOrders.forEach(order => {
-      order.items.forEach(item => {
+      (order.items || []).forEach(item => {
         totalItems += item.quantity;
-        const name = item.name.toLowerCase();
+        const name = String(item.name ?? '').toLowerCase();
         if (name.includes('bakso')) categories['Bakso'] += item.quantity;
         else if (name.includes('mie')) categories['Mie Ayam'] += item.quantity;
         else if (name.includes('minum') || name.includes('es') || name.includes('teh')) categories['Minuman'] += item.quantity;

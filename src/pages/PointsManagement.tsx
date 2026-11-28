@@ -369,14 +369,17 @@ export function PointsManagement() {
   };
 
   const filteredRewards = useMemo(() => {
-    return rewards.filter(r => r.name.toLowerCase().includes(rewardSearchTerm.toLowerCase()) ||
-      r.description.toLowerCase().includes(rewardSearchTerm.toLowerCase()));
+    const q = rewardSearchTerm.toLowerCase();
+    return rewards.filter(r =>
+      String(r.name ?? '').toLowerCase().includes(q) ||
+      String(r.description ?? '').toLowerCase().includes(q));
   }, [rewards, rewardSearchTerm]);
 
   const filteredHistory = useMemo(() => {
-    return history.filter(h => 
-      h.customer_name.toLowerCase().includes(historySearchTerm.toLowerCase()) ||
-      h.source.toLowerCase().includes(historySearchTerm.toLowerCase())
+    const q = historySearchTerm.toLowerCase();
+    return history.filter(h =>
+      String(h.customer_name ?? '').toLowerCase().includes(q) ||
+      String(h.source ?? '').toLowerCase().includes(q)
     );
   }, [history, historySearchTerm]);
 

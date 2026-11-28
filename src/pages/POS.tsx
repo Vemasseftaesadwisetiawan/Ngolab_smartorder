@@ -434,7 +434,6 @@ export function POS({
       setPaymentMethod(null);
       setPromoCode('');
       setAppliedPromoCode('');
-      setDiscountAmountState(0);
       // Meja dikosongkan lagi agar transaksi berikutnya memilih meja/lokasi baru; tipe pesanan dipertahankan
       setSelectedTableId('');
       setManualTable('');

@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { cn, playNotificationChime, playCallBellChime } from '@/lib/utils';
+import { formatTimeID } from '@/lib/format';
 import { toast } from 'sonner';
 
 interface OrderItem {
@@ -55,14 +56,16 @@ export function KDS({ orders, setOrders, onUpdateStatus }: KDSProps) {
     return () => clearInterval(timer);
   }, []);
 
-  const getWaitMinutes = (orderTime: string) => {
-    if (!orderTime) return 0;
+  const getWaitMinutes = (orderTime: string | number) => {
+    if (orderTime === null || orderTime === undefined || orderTime === '') return 0;
+    // time bisa berupa angka (mis. jam dari DB) — jangan asumsikan string.
+    const raw = String(orderTime);
     try {
       let orderDate: Date;
-      if (orderTime.includes('T') || orderTime.includes('-')) {
-        orderDate = new Date(orderTime);
+      if (raw.includes('T') || raw.includes('-')) {
+        orderDate = new Date(raw);
       } else {
-        const parts = orderTime.split(/[:\.]/);
+        const parts = raw.split(/[:\.]/);
         if (parts.length < 2) return 0;
         const hours = Number(parts[0]);
         const minutes = Number(parts[1]);
@@ -214,7 +217,7 @@ export function KDS({ orders, setOrders, onUpdateStatus }: KDSProps) {
                         isCooking ? "bg-orange-100 text-orange-700" : "bg-stone-100 text-stone-700",
                         isCritical && order.status === 'Menunggu' ? "bg-red-100 text-red-700" : ""
                       )}>
-                        #{order.id.slice(-4)}
+                        #{String(order.id).slice(-4)}
                       </Badge>
                     </div>
                     <div className="flex items-center gap-1.5 mt-1.5 text-[11px] text-stone-500 font-medium">
@@ -237,7 +240,7 @@ export function KDS({ orders, setOrders, onUpdateStatus }: KDSProps) {
                 
                 <CardContent className="flex-1 p-4">
                   <div className="space-y-4">
-                    {order.items.map((item, idx) => (
+                    {(order.items || []).map((item, idx) => (
                       <div key={`${order.id}-${idx}`} className="space-y-1">
                         <div className="flex items-start gap-2.5">
                           <span className="flex items-center justify-center font-extrabold text-sm text-stone-900 bg-stone-100 w-6 h-6 rounded-md shrink-0">
