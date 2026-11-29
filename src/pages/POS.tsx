@@ -105,8 +105,6 @@ export function POS({
   
   // Promo States
   const [promoCode, setPromoCode] = useState('');
-  // Catatan untuk seluruh pesanan (bukan per item), ikut dikirim ke dapur & struk.
-  const [orderNote, setOrderNote] = useState('');
   const [appliedPromoCode, setAppliedPromoCode] = useState('');
   const [appliedPromo, setAppliedPromo] = useState<{ type: string; discount: number } | null>(null);
 
@@ -131,7 +129,6 @@ export function POS({
     amountPaid: number;
     change: number;
     cashierName: string;
-    note?: string;
   }>(null);
 
   // Ambil daftar meja/lokasi dari Smart Tags (sumber yang sama dengan Table Management)
@@ -355,8 +352,7 @@ export function POS({
       amountPaid: paymentMethod === 'Cash' ? parseFloat(amountPaid) : total,
       change: paymentMethod === 'Cash' ? change : 0,
       type: orderType,
-      promoCode: appliedPromoCode || undefined,
-      notes: orderNote.trim() || undefined
+      promoCode: appliedPromoCode || undefined
     });
 
     let placedOrder: { id: string; items: any[]; total: number; amountPaid: number; change: number } | null = null;
@@ -424,8 +420,7 @@ export function POS({
           paymentMethod,
           amountPaid: placedOrder.amountPaid,
           change: placedOrder.change,
-          cashierName,
-          note: orderNote.trim()
+          cashierName
         });
         setShowReceiptDialog(true);
       }
@@ -439,7 +434,6 @@ export function POS({
       setPaymentMethod(null);
       setPromoCode('');
       setAppliedPromoCode('');
-      setOrderNote('');
       // Meja dikosongkan lagi agar transaksi berikutnya memilih meja/lokasi baru; tipe pesanan dipertahankan
       setSelectedTableId('');
       setManualTable('');
@@ -680,22 +674,6 @@ export function POS({
             )}
           </div>
           <span className="text-[11px] font-medium px-2 py-1 rounded-md bg-neutral-900 text-white shrink-0">KASIR</span>
-        </div>
-
-        {/* Catatan pesanan: ikut tampil di KDS dan struk */}
-        <div className="px-4 py-3 border-b border-neutral-100">
-          <label htmlFor="order-note" className="text-[10px] font-semibold text-neutral-500 uppercase tracking-wide block mb-2">
-            Catatan pesanan
-          </label>
-          <textarea
-            id="order-note"
-            value={orderNote}
-            onChange={(e) => setOrderNote(e.target.value)}
-            maxLength={200}
-            rows={2}
-            placeholder="mis. tanpa sambal, dibungkus terpisah"
-            className="w-full resize-none rounded-lg border border-neutral-200 bg-white px-2.5 py-2 text-xs text-neutral-800 outline-none focus:border-orange-400"
-          />
         </div>
 
         <ScrollArea className="flex-1 min-h-0">
@@ -984,12 +962,6 @@ export function POS({
                     {item.note && <p className="italic">+ {item.note}</p>}
                   </div>
                 ))}
-                {lastReceipt.note && (
-                  <div className="mt-1">
-                    <p className="font-bold">Catatan:</p>
-                    <p className="italic whitespace-pre-wrap">{lastReceipt.note}</p>
-                  </div>
-                )}
                 <p className="border-t border-dashed border-black my-2"></p>
                 <div className="flex justify-between">
                   <span>Subtotal</span>
