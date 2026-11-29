@@ -1176,10 +1176,17 @@ app.put('/api/ratings/:id/status', authenticateToken, (req, res) => {
 });
 
 app.put('/api/ratings/:id/reply', authenticateToken, (req, res) => {
-  const { reply } = req.body;
+  const raw = typeof req.body.reply === 'string' ? req.body.reply : '';
+  const reply = raw.trim().slice(0, 500);
+
+  if (!reply) {
+    return res.status(400).json({ error: 'Balasan tidak boleh kosong' });
+  }
+
   db.query('UPDATE ratings SET reply=? WHERE id=?', [reply, req.params.id], (err, result) => {
     if (err) return res.status(500).json({ error: 'Gagal membalas ulasan' });
-    res.json({ message: 'Balasan berhasil disimpan' });
+    if (!result.affectedRows) return res.status(404).json({ error: 'Ulasan tidak ditemukan' });
+    res.json({ message: 'Balasan berhasil disimpan', reply });
   });
 });
 
