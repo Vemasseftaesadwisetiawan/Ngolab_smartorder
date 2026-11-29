@@ -1623,6 +1623,53 @@ app.get('/api/point-rewards', authenticateToken, (req, res) => {
   });
 });
 
+// ==========================================
+// KATALOG PUBLIK — dibaca aplikasi pemesanan konsumen tanpa login.
+// Hanya data yang memang boleh dilihat pelanggan: promo aktif, aturan poin,
+// dan hadiah yang tersedia.
+// ==========================================
+app.get('/api/public/promos', (req, res) => {
+  db.query("SELECT * FROM promos WHERE status = 'Active' ORDER BY created_at DESC", (err, results) => {
+    if (err) {
+      console.error('❌ Gagal mengambil promo publik:', err.message);
+      return res.status(500).json({ error: 'Gagal mengambil data promo' });
+    }
+    res.json(results.map(row => ({
+      id: row.id,
+      title: row.title,
+      code: row.code,
+      discount: parseFloat(row.discount),
+      type: row.type,
+      period: row.period,
+      status: row.status,
+      usageCount: Number(row.usage_count),
+      maxUsage: row.max_usage ? Number(row.max_usage) : null,
+      minPurchase: Number(row.min_purchase)
+    })));
+  });
+});
+
+app.get('/api/public/point-settings', (req, res) => {
+  db.query('SELECT * FROM point_settings WHERE id = 1', (err, results) => {
+    if (err || results.length === 0) {
+      return res.status(500).json({ error: 'Gagal mengambil aturan poin' });
+    }
+    res.json({
+      earningRate: Number(results[0].earning_rate),
+      minPurchase: Number(results[0].min_purchase)
+    });
+  });
+});
+
+app.get('/api/public/point-rewards', (req, res) => {
+  db.query("SELECT * FROM point_rewards WHERE status = 'Tersedia' ORDER BY points ASC", (err, results) => {
+    if (err) {
+      return res.status(500).json({ error: 'Gagal mengambil katalog hadiah' });
+    }
+    res.json(results);
+  });
+});
+
 app.post('/api/point-rewards', authenticateToken, (req, res) => {
   const { name, points, description, status } = req.body;
   const pts = Number(points) || 0;
