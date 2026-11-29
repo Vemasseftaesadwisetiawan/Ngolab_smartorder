@@ -459,10 +459,14 @@ export function POS({
     setShowPaymentDialog(true);
   };
 
+  // Badge = pesanan yang pembayarannya belum diverifikasi kasir (bukan semua
+  // pesanan berstatus Menunggu: pesanan yang sudah dibayar tetap menunggu di
+  // antrean KDS sampai koki menekan MULAI MASAK, jadi tidak ikut dihitung).
   const pendingVerifications = (orders || []).filter((o: any) => {
     const proofStatus = String(o.paymentProofStatus || '').toLowerCase();
-    const needsPaymentCheck = !!o.paymentProofUrl && proofStatus !== 'approved' && proofStatus !== 'rejected' && proofStatus !== 'terverifikasi' && proofStatus !== 'ditolak';
-    return needsPaymentCheck || o.status === 'Menunggu';
+    const paid = proofStatus === 'approved' || proofStatus === 'terverifikasi';
+    const rejected = proofStatus === 'rejected' || proofStatus === 'ditolak';
+    return o.status === 'Menunggu' && !paid && !rejected;
   });
 
   return (
@@ -502,7 +506,6 @@ export function POS({
         <VerificationPanel
           orders={orders}
           onVerifyPaymentProof={onVerifyPaymentProof}
-          onUpdateStatus={onUpdateStatus}
         />
       ) : (
       <div className="flex flex-col md:flex-row gap-4 md:gap-6 flex-1 min-h-0 max-lg:[&>*]:min-w-0">
@@ -1030,20 +1033,22 @@ export function POS({
 interface VerificationPanelProps {
   orders: any[];
   onVerifyPaymentProof?: (orderId: string, status: 'approved' | 'rejected') => void;
-  onUpdateStatus?: (orderId: string, status: string) => void;
 }
 
-function VerificationPanel({ orders, onVerifyPaymentProof, onUpdateStatus }: VerificationPanelProps) {
+function VerificationPanel({ orders, onVerifyPaymentProof }: VerificationPanelProps) {
   const [preview, setPreview] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const needsPaymentCheck = (o: any) => {
-    const s = String(o.paymentProofStatus || '').toLowerCase();
-    return !!o.paymentProofUrl && s !== 'approved' && s !== 'rejected' && s !== 'terverifikasi' && s !== 'ditolak';
-  };
+  const paymentState = (o: any) => String(o.paymentProofStatus || '').toLowerCase();
+  const isPaid = (o: any) => ['approved', 'terverifikasi'].includes(paymentState(o));
+  const isRejected = (o: any) => ['rejected', 'ditolak'].includes(paymentState(o));
+  // Bukti transfer yang masih menunggu keputusan kasir.
+  const needsPaymentCheck = (o: any) => !!o.paymentProofUrl && !isPaid(o) && !isRejected(o);
 
+  // Kasir hanya memverifikasi PEMBAYARAN. Status pesanan tidak diubah di sini:
+  // pesanan tetap "Menunggu" di antrean KDS sampai koki menekan MULAI MASAK.
   const pending = orders
-    .filter((o: any) => needsPaymentCheck(o) || o.status === 'Menunggu')
+    .filter((o: any) => o.status === 'Menunggu' && !isPaid(o) && !isRejected(o))
     .slice()
     .sort((a: any, b: any) => String(a.time || '').localeCompare(String(b.time || '')));
 
@@ -1065,7 +1070,8 @@ function VerificationPanel({ orders, onVerifyPaymentProof, onUpdateStatus }: Ver
           </div>
           <p className="text-sm font-semibold text-neutral-800">Tidak ada pesanan yang menunggu verifikasi</p>
           <p className="text-xs text-neutral-500 max-w-sm">
-            Pesanan baru dari aplikasi pelanggan dan bukti pembayaran yang perlu dicek akan muncul di sini.
+            Kasir hanya memverifikasi pembayaran. Setelah pembayaran terverifikasi, pesanan masuk antrean KDS
+            dan baru mulai dimasak saat koki menekan MULAI MASAK.
           </p>
         </CardContent>
       </Card>
@@ -1107,7 +1113,7 @@ function VerificationPanel({ orders, onVerifyPaymentProof, onUpdateStatus }: Ver
                         proof ? "bg-amber-100 text-amber-800 border-amber-200" : "bg-blue-100 text-blue-700 border-blue-200"
                       )}
                     >
-                      {proof ? 'Perlu verifikasi bayar' : 'Pesanan baru'}
+                      {proof ? 'Perlu verifikasi bayar' : 'Belum dibayar'}
                     </Badge>
                   </div>
                 </CardHeader>
@@ -1178,13 +1184,13 @@ function VerificationPanel({ orders, onVerifyPaymentProof, onUpdateStatus }: Ver
                       </Button>
                     </>
                   )}
-                  {!proof && order.status === 'Menunggu' && (
+                  {!proof && (
                     <Button
-                      className="flex-1 h-9 bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold gap-1.5"
-                      disabled={busy || !onUpdateStatus}
-                      onClick={() => run(order.id, () => onUpdateStatus?.(order.id, 'Sedang Disiapkan'))}
+                      className="flex-1 h-9 bg-green-600 hover:bg-green-700 text-white text-xs font-bold gap-1.5"
+                      disabled={busy || !onVerifyPaymentProof}
+                      onClick={() => run(order.id, () => onVerifyPaymentProof?.(order.id, 'approved'))}
                     >
-                      <ClipboardCheck size={14} /> Verifikasi & Proses ke Dapur
+                      <CheckCircle2 size={14} /> Pembayaran Diterima
                     </Button>
                   )}
                 </CardFooter>

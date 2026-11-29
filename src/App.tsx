@@ -220,17 +220,19 @@ export default function App() {
       });
       if (!response.ok) throw new Error('Gagal update verifikasi');
       
+      // Verifikasi kasir hanya mengubah status pembayaran. Status pesanan
+      // dibiarkan apa adanya supaya pesanan tetap di antrean KDS dan baru
+      // berubah jadi "Sedang Disiapkan" saat koki menekan MULAI MASAK.
       setOrders(prevOrders => prevOrders.map(order => 
         order.id === orderId 
           ? { 
               ...order, 
-              paymentProofStatus: status,
-              status: status === 'approved' ? 'Selesai' : order.status
+              paymentProofStatus: status === 'approved' ? 'Terverifikasi' : 'Ditolak'
             }
           : order
       ));
       
-      toast.success(status === 'approved' ? 'Bukti pembayaran disetujui' : 'Bukti pembayaran ditolak');
+      toast.success(status === 'approved' ? 'Pembayaran terverifikasi — pesanan menunggu koki mulai masak' : 'Bukti pembayaran ditolak');
     } catch (err) {
       console.error("Gagal verifikasi bukti pembayaran:", err);
       toast.error("Gagal memverifikasi bukti pembayaran");

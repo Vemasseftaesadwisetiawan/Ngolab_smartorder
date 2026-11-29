@@ -896,23 +896,28 @@ app.put('/api/orders/:id/payment-proof/status', authenticateToken, (req, res) =>
   
   db.query('UPDATE orders SET payment_status=? WHERE id=?', [paymentDbStatus, orderId], (err, result) => {
     if (err) return res.status(500).json({ error: 'Gagal memperbarui status verifikasi' });
-    
-    if (status === 'approved') {
-      db.query('UPDATE orders SET status="Siap", cooking_started_at=COALESCE(cooking_started_at, NOW()) WHERE id=?', [orderId], (err2) => {
-        if (err2) console.error('Gagal update status pesanan:', err2.message);
-      });
-    }
-    
+
+    // PENTING: verifikasi kasir hanya menyentuh payment_status.
+    // Status pesanan sengaja TIDAK diubah — dulu endpoint ini menulis status="Siap"
+    // (tampil "Selesai" di KDS) dan endpoint status menulis "Diproses", sehingga
+    // pesanan langsung dianggap dimasak padahal koki belum mengapprove.
+    // Sekarang pesanan tetap "Menunggu" di antrean KDS sampai koki menekan MULAI MASAK.
+
     res.json({ message: `Bukti pembayaran berhasil ${status === 'approved' ? 'disetujui' : 'ditolak'}`, status: paymentDbStatus });
   });
 });
 
 const handleGetOrderStatus = (req, res) => {
   const orderId = req.params.id;
-  db.query('SELECT status FROM orders WHERE id = ?', [orderId], (err, results) => {
+  db.query('SELECT status, payment_status FROM orders WHERE id = ?', [orderId], (err, results) => {
     if (err) return res.status(500).json({ error: 'Gagal mengecek status' });
     if (results.length > 0) {
-      res.json({ status: mapDbStatusToFrontend(results[0].status) });
+      res.json({
+        status: mapDbStatusToFrontend(results[0].status),
+        // Additif: aplikasi konsumen bisa membedakan "menunggu bayar" dari
+        // "sudah dibayar, menunggu koki mulai masak" tanpa mengubah field lama.
+        paymentStatus: results[0].payment_status || null
+      });
     } else {
       res.status(404).json({ error: 'Pesanan tidak ditemukan' });
     }
