@@ -105,6 +105,8 @@ export function POS({
   
   // Promo States
   const [promoCode, setPromoCode] = useState('');
+  // Catatan untuk seluruh pesanan (bukan per item), ikut dikirim ke dapur & struk.
+  const [orderNote, setOrderNote] = useState('');
   const [appliedPromoCode, setAppliedPromoCode] = useState('');
   const [appliedPromo, setAppliedPromo] = useState<{ type: string; discount: number } | null>(null);
 
@@ -129,6 +131,7 @@ export function POS({
     amountPaid: number;
     change: number;
     cashierName: string;
+    note?: string;
   }>(null);
 
   // Ambil daftar meja/lokasi dari Smart Tags (sumber yang sama dengan Table Management)
@@ -352,7 +355,8 @@ export function POS({
       amountPaid: paymentMethod === 'Cash' ? parseFloat(amountPaid) : total,
       change: paymentMethod === 'Cash' ? change : 0,
       type: orderType,
-      promoCode: appliedPromoCode || undefined
+      promoCode: appliedPromoCode || undefined,
+      notes: orderNote.trim() || undefined
     });
 
     let placedOrder: { id: string; items: any[]; total: number; amountPaid: number; change: number } | null = null;
@@ -420,7 +424,8 @@ export function POS({
           paymentMethod,
           amountPaid: placedOrder.amountPaid,
           change: placedOrder.change,
-          cashierName
+          cashierName,
+          note: orderNote.trim()
         });
         setShowReceiptDialog(true);
       }
@@ -434,6 +439,7 @@ export function POS({
       setPaymentMethod(null);
       setPromoCode('');
       setAppliedPromoCode('');
+      setOrderNote('');
       // Meja dikosongkan lagi agar transaksi berikutnya memilih meja/lokasi baru; tipe pesanan dipertahankan
       setSelectedTableId('');
       setManualTable('');
@@ -702,13 +708,14 @@ export function POS({
                     <h4 className="text-sm font-medium text-neutral-900 truncate">{item.name}</h4>
                     <p className="text-[11px] text-neutral-500 font-medium mt-0.5">{formatRupiah((item.promoPrice || item.price || 0) * item.quantity)}</p>
                     
-                    {/* Optional Note Input */}
+                    {/* Catatan per item — tampil di KDS sebagai catatan item */}
                     <div className="mt-2">
                       <Input 
-                        placeholder="Tambah catatan (opsional)..."
+                        placeholder="Catatan item (mis. tanpa sambal)"
                         value={item.note || ''}
                         onChange={(e) => updateNote(item.id, e.target.value)}
-                        className="h-7 text-[10px] bg-stone-50 border-stone-100 focus:ring-orange-500 py-1"
+                        maxLength={120}
+                        className="h-8 text-[11px] bg-stone-50 border-stone-200 focus:ring-orange-500 py-1"
                       />
                     </div>
 
@@ -743,6 +750,22 @@ export function POS({
         </ScrollArea>
 
         <CardFooter className="flex-col gap-4 p-6 bg-stone-50/50 border-t border-stone-100">
+          {/* Catatan pesanan: ikut tampil di KDS dan struk */}
+          <div className="w-full">
+            <label htmlFor="order-note" className="text-[10px] font-bold uppercase tracking-wide text-stone-500">
+              Catatan pesanan
+            </label>
+            <textarea
+              id="order-note"
+              value={orderNote}
+              onChange={(e) => setOrderNote(e.target.value)}
+              maxLength={200}
+              rows={2}
+              placeholder="mis. tanpa sambal, dibungkus terpisah"
+              className="mt-1 w-full resize-none rounded-lg border border-stone-200 bg-white px-2.5 py-2 text-xs text-stone-800 outline-none focus:border-orange-400"
+            />
+          </div>
+
           {/* Promo Code Input */}
           <div className="w-full flex gap-2 pb-3 border-b border-stone-100">
             <Input 
@@ -967,6 +990,12 @@ export function POS({
                     {item.note && <p className="italic">+ {item.note}</p>}
                   </div>
                 ))}
+                {lastReceipt.note && (
+                  <div className="mt-1">
+                    <p className="font-bold">Catatan:</p>
+                    <p className="italic whitespace-pre-wrap">{lastReceipt.note}</p>
+                  </div>
+                )}
                 <p className="border-t border-dashed border-black my-2"></p>
                 <div className="flex justify-between">
                   <span>Subtotal</span>
