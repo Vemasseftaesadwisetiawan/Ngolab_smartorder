@@ -175,7 +175,19 @@ db.getConnection((err, conn) => {
   }
   console.log('✅ Berhasil terhubung ke database MySQL XAMPP (' + (process.env.DB_NAME || 'smartorder_db') + ') melalui Pool!');
   conn.release();
+  ensurePaymentNoteColumn();
 });
+
+// Kolom opsional untuk menyimpan alasan penolakan bukti bayar oleh kasir.
+// Dibuat sekali saat boot; kalau user DB tidak punya izin ALTER, aplikasi tetap
+// jalan — alasan hanya dicatat di log (fitur degradasi, bukan crash).
+function ensurePaymentNoteColumn() {
+  db.query('ALTER TABLE orders ADD COLUMN payment_note varchar(255) NULL', (err) => {
+    if (!err) return console.log('➕ Kolom orders.payment_note ditambahkan');
+    if (err.code === 'ER_DUP_FIELDNAME' || /Duplicate column/i.test(err.message)) return;
+    console.warn('⚠️ Kolom payment_note tidak tersedia:', err.message);
+  });
+}
 
 // ==========================================
 // API ROUTES UNTUK STOK & MENU
@@ -615,6 +627,7 @@ app.get('/api/orders', authenticateToken, (req, res) => {
           cookingStartedAt: toTrueInstant(order.cooking_started_at) ? toTrueInstant(order.cooking_started_at).toISOString() : order.cooking_started_at,
           paymentProofUrl: order.payment_proof ? `${req.protocol}://${req.get('host')}${order.payment_proof}` : null,
           paymentProofStatus: order.payment_status || 'pending',
+          paymentNote: order.payment_note || null,
           voucherCode: order.voucher_code || null,
           rewardName: order.reward_name || null,
           pointsSpent: order.points_spent || null,
@@ -887,23 +900,36 @@ app.post('/api/orders/:id/payment-proof', upload.single('paymentProof'), compres
 app.put('/api/orders/:id/payment-proof/status', authenticateToken, (req, res) => {
   const orderId = req.params.id;
   const { status } = req.body;
+  const reason = typeof req.body.reason === 'string' ? req.body.reason.trim().slice(0, 255) : '';
   
   if (!['approved', 'rejected'].includes(status)) {
     return res.status(400).json({ error: 'Status harus "approved" atau "rejected"' });
   }
   
   const paymentDbStatus = status === 'approved' ? 'Terverifikasi' : 'Ditolak';
-  
-  db.query('UPDATE orders SET payment_status=? WHERE id=?', [paymentDbStatus, orderId], (err, result) => {
+  const note = status === 'rejected' ? (reason || null) : null;
+
+  // PENTING: verifikasi kasir hanya menyentuh payment_status (dan alasan tolak).
+  // Status pesanan sengaja TIDAK diubah — dulu endpoint ini menulis status="Siap"
+  // (tampil "Selesai" di KDS) dan endpoint status menulis "Diproses", sehingga
+  // pesanan langsung dianggap dimasak padahal koki belum mengapprove.
+  // Sekarang pesanan tetap "Menunggu" di antrean KDS sampai koki menekan MULAI MASAK.
+  const finish = (err) => {
     if (err) return res.status(500).json({ error: 'Gagal memperbarui status verifikasi' });
+    res.json({
+      message: `Bukti pembayaran berhasil ${status === 'approved' ? 'disetujui' : 'ditolak'}`,
+      status: paymentDbStatus,
+      reason: note
+    });
+  };
 
-    // PENTING: verifikasi kasir hanya menyentuh payment_status.
-    // Status pesanan sengaja TIDAK diubah — dulu endpoint ini menulis status="Siap"
-    // (tampil "Selesai" di KDS) dan endpoint status menulis "Diproses", sehingga
-    // pesanan langsung dianggap dimasak padahal koki belum mengapprove.
-    // Sekarang pesanan tetap "Menunggu" di antrean KDS sampai koki menekan MULAI MASAK.
-
-    res.json({ message: `Bukti pembayaran berhasil ${status === 'approved' ? 'disetujui' : 'ditolak'}`, status: paymentDbStatus });
+  db.query('UPDATE orders SET payment_status=?, payment_note=? WHERE id=?', [paymentDbStatus, note, orderId], (err) => {
+    // Kolom payment_note mungkin belum ada (DB user tanpa izin ALTER) — ulangi tanpa kolom itu.
+    if (err && err.code === 'ER_BAD_FIELD_ERROR') {
+      return db.query('UPDATE orders SET payment_status=? WHERE id=?', [paymentDbStatus, orderId], finish);
+    }
+    if (err) console.warn('Gagal menyimpan alasan verifikasi:', err.message);
+    finish(err);
   });
 });
 
@@ -964,6 +990,7 @@ app.get('/api/users/:id/orders', authenticateToken, (req, res) => {
           cookingStartedAt: toTrueInstant(order.cooking_started_at) ? toTrueInstant(order.cooking_started_at).toISOString() : order.cooking_started_at,
           paymentProofUrl: order.payment_proof ? `${req.protocol}://${req.get('host')}${order.payment_proof}` : null,
           paymentProofStatus: order.payment_status || 'pending',
+          paymentNote: order.payment_note || null,
           voucherCode: order.voucher_code || null,
           rewardName: order.reward_name || null,
           pointsSpent: order.points_spent || null,

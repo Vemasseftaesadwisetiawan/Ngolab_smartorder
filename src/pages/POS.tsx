@@ -1032,12 +1032,25 @@ export function POS({
 // ─────────────────────────────────────────────────────────────────────────────
 interface VerificationPanelProps {
   orders: any[];
-  onVerifyPaymentProof?: (orderId: string, status: 'approved' | 'rejected') => void;
+  onVerifyPaymentProof?: (orderId: string, status: 'approved' | 'rejected', reason?: string) => void;
 }
+
+const REJECT_REASONS = [
+  'Nominal transfer tidak sesuai',
+  'Bukti tidak jelas / terpotong',
+  'Bukan bukti transfer Ngolab',
+  'Pesanan ganda / dobel bayar',
+];
 
 function VerificationPanel({ orders, onVerifyPaymentProof }: VerificationPanelProps) {
   const [preview, setPreview] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Bukti yang sudah dibuka kasir. Tombol Setujui baru aktif setelah bukti dilihat,
+  // supaya verifikasi tidak berubah jadi "klik setujui tanpa memeriksa".
+  const [openedProofs, setOpenedProofs] = useState<Record<string, boolean>>({});
+  const [rejecting, setRejecting] = useState<any | null>(null);
+  const [rejectReason, setRejectReason] = useState(REJECT_REASONS[0]);
+  const [rejectNote, setRejectNote] = useState('');
 
   const paymentState = (o: any) => String(o.paymentProofStatus || '').toLowerCase();
   const isPaid = (o: any) => ['approved', 'terverifikasi'].includes(paymentState(o));
@@ -1059,6 +1072,25 @@ function VerificationPanel({ orders, onVerifyPaymentProof }: VerificationPanelPr
     } finally {
       setBusyId(null);
     }
+  };
+
+  const openProof = (order: any) => {
+    setPreview(order.paymentProofUrl);
+    setOpenedProofs(prev => ({ ...prev, [String(order.id)]: true }));
+  };
+
+  const openReject = (order: any) => {
+    setRejectReason(REJECT_REASONS[0]);
+    setRejectNote('');
+    setRejecting(order);
+  };
+
+  const submitReject = () => {
+    if (!rejecting) return;
+    const order = rejecting;
+    const reason = rejectNote.trim() ? `${rejectReason} — ${rejectNote.trim()}` : rejectReason;
+    setRejecting(null);
+    run(order.id, () => onVerifyPaymentProof?.(order.id, 'rejected', reason));
   };
 
   if (pending.length === 0) {
@@ -1084,6 +1116,7 @@ function VerificationPanel({ orders, onVerifyPaymentProof }: VerificationPanelPr
         <div className="grid gap-3 lg:grid-cols-2 pb-4">
           {pending.map((order: any) => {
             const proof = needsPaymentCheck(order);
+            const checked = !!openedProofs[String(order.id)];
             const busy = busyId === order.id;
             const total = Number(order.total) || 0;
             return (
@@ -1091,7 +1124,7 @@ function VerificationPanel({ orders, onVerifyPaymentProof }: VerificationPanelPr
                 <CardHeader className="pb-3 border-b border-neutral-100">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <CardTitle className="text-base font-bold text-neutral-900 truncate">
+                      <CardTitle className="text-lg font-bold text-neutral-900 truncate">
                         {order.table || 'Walk-in'}
                       </CardTitle>
                       <div className="flex items-center gap-2 mt-1 text-[11px] text-neutral-500">
@@ -1110,7 +1143,7 @@ function VerificationPanel({ orders, onVerifyPaymentProof }: VerificationPanelPr
                     <Badge
                       className={cn(
                         "border text-[10px] font-bold shrink-0",
-                        proof ? "bg-amber-100 text-amber-800 border-amber-200" : "bg-blue-100 text-blue-700 border-blue-200"
+                        proof ? "bg-amber-100 text-amber-800 border-amber-200" : "bg-neutral-100 text-neutral-600 border-neutral-200"
                       )}
                     >
                       {proof ? 'Perlu verifikasi bayar' : 'Belum dibayar'}
@@ -1143,50 +1176,63 @@ function VerificationPanel({ orders, onVerifyPaymentProof }: VerificationPanelPr
                     <span className="text-xs text-neutral-500">
                       {order.paymentMethod || 'Tunai'}
                     </span>
-                    <span className="text-base font-bold text-neutral-900">{formatRupiah(total)}</span>
+                    <span className="text-lg font-bold text-neutral-900">{formatRupiah(total)}</span>
                   </div>
 
                   {order.paymentProofUrl && (
-                    <button
-                      type="button"
-                      onClick={() => setPreview(order.paymentProofUrl)}
-                      className="mt-2 flex items-center gap-2 w-full rounded-md border border-neutral-200 p-1.5 hover:border-orange-300 transition-colors"
-                    >
-                      <img
-                        src={order.paymentProofUrl}
-                        alt="Bukti pembayaran"
-                        className="h-12 w-12 rounded object-cover border border-neutral-100"
-                      />
-                      <span className="text-[11px] text-neutral-600 flex items-center gap-1">
-                        <ImageIcon size={12} /> Lihat bukti pembayaran
-                      </span>
-                    </button>
+                    <div className="mt-2 space-y-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openProof(order)}
+                        className="relative block w-full overflow-hidden rounded-lg border border-neutral-200 hover:border-orange-300 transition-colors"
+                      >
+                        <img
+                          src={order.paymentProofUrl}
+                          alt="Bukti pembayaran"
+                          className="h-40 w-full object-cover"
+                        />
+                        <span className="absolute inset-x-0 bottom-0 bg-neutral-900/75 text-white text-[11px] font-semibold py-1.5 flex items-center justify-center gap-1.5">
+                          <ImageIcon size={12} /> Ketuk untuk periksa bukti
+                        </span>
+                      </button>
+                      {checked && (
+                        <p className="text-[11px] font-semibold text-green-700 flex items-center gap-1">
+                          <CheckCircle2 size={12} /> Bukti sudah diperiksa
+                        </p>
+                      )}
+                    </div>
                   )}
                 </CardContent>
 
-                <CardFooter className="pt-0 pb-3 px-4 flex gap-2">
-                  {proof && (
-                    <>
-                      <Button
-                        className="flex-1 h-9 bg-green-600 hover:bg-green-700 text-white text-xs font-bold gap-1.5"
-                        disabled={busy || !onVerifyPaymentProof}
-                        onClick={() => run(order.id, () => onVerifyPaymentProof?.(order.id, 'approved'))}
-                      >
-                        <CheckCircle2 size={14} /> Setujui
-                      </Button>
-                      <Button
-                        variant="outline"
-                        className="flex-1 h-9 border-red-200 text-red-600 hover:bg-red-50 text-xs font-bold gap-1.5"
-                        disabled={busy || !onVerifyPaymentProof}
-                        onClick={() => run(order.id, () => onVerifyPaymentProof?.(order.id, 'rejected'))}
-                      >
-                        <XCircle size={14} /> Tolak
-                      </Button>
-                    </>
-                  )}
-                  {!proof && (
+                <CardFooter className="pt-0 pb-3 px-4">
+                  {proof ? (
+                    <div className="w-full space-y-2">
+                      {!checked && (
+                        <p className="text-[11px] text-neutral-500">
+                          Buka bukti pembayaran dulu untuk bisa menyetujui.
+                        </p>
+                      )}
+                      <div className="flex gap-2">
+                        <Button
+                          className="flex-1 h-10 bg-green-600 hover:bg-green-700 text-white text-xs font-bold gap-1.5 disabled:bg-neutral-200 disabled:text-neutral-500"
+                          disabled={busy || !checked || !onVerifyPaymentProof}
+                          onClick={() => run(order.id, () => onVerifyPaymentProof?.(order.id, 'approved'))}
+                        >
+                          <CheckCircle2 size={14} /> Setujui Pembayaran
+                        </Button>
+                        <Button
+                          variant="outline"
+                          className="flex-1 h-10 border-red-300 text-red-700 hover:bg-red-50 text-xs font-bold gap-1.5"
+                          disabled={busy || !onVerifyPaymentProof}
+                          onClick={() => openReject(order)}
+                        >
+                          <XCircle size={14} /> Tolak
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
                     <Button
-                      className="flex-1 h-9 bg-green-600 hover:bg-green-700 text-white text-xs font-bold gap-1.5"
+                      className="w-full h-10 bg-green-600 hover:bg-green-700 text-white text-xs font-bold gap-1.5"
                       disabled={busy || !onVerifyPaymentProof}
                       onClick={() => run(order.id, () => onVerifyPaymentProof?.(order.id, 'approved'))}
                     >
@@ -1200,6 +1246,7 @@ function VerificationPanel({ orders, onVerifyPaymentProof }: VerificationPanelPr
         </div>
       </div>
 
+      {/* Pratinjau bukti pembayaran */}
       <Dialog open={!!preview} onOpenChange={(open) => !open && setPreview(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -1210,7 +1257,47 @@ function VerificationPanel({ orders, onVerifyPaymentProof }: VerificationPanelPr
             <img src={preview} alt="Bukti pembayaran" className="w-full rounded-lg border border-neutral-200" />
           )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setPreview(null)}>Tutup</Button>
+            <Button onClick={() => setPreview(null)}>Sudah diperiksa</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Alasan penolakan */}
+      <Dialog open={!!rejecting} onOpenChange={(open) => !open && setRejecting(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Tolak bukti pembayaran</DialogTitle>
+            <DialogDescription>
+              Pesanan {rejecting ? `#${String(rejecting.id).slice(-6)}` : ''} tetap di antrean KDS; pelanggan perlu mengunggah ulang bukti.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            {REJECT_REASONS.map((r) => (
+              <label key={r} className="flex items-center gap-2 rounded-md border border-neutral-200 px-3 py-2 text-sm cursor-pointer hover:border-orange-300">
+                <input
+                  type="radio"
+                  name="reject-reason"
+                  value={r}
+                  checked={rejectReason === r}
+                  onChange={() => setRejectReason(r)}
+                  className="accent-orange-600"
+                />
+                <span className="text-neutral-800">{r}</span>
+              </label>
+            ))}
+            <textarea
+              value={rejectNote}
+              onChange={(e) => setRejectNote(e.target.value)}
+              placeholder="Catatan tambahan (opsional)"
+              rows={2}
+              className="w-full rounded-md border border-neutral-200 px-3 py-2 text-sm outline-none focus:border-orange-400"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRejecting(null)}>Batal</Button>
+            <Button className="bg-red-600 hover:bg-red-700 text-white" onClick={submitReject}>
+              Tolak pembayaran
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

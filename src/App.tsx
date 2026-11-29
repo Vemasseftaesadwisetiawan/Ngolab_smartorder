@@ -212,11 +212,11 @@ export default function App() {
     }
   };
 
-  const handleVerifyPaymentProof = async (orderId: string, status: 'approved' | 'rejected') => {
+  const handleVerifyPaymentProof = async (orderId: string, status: 'approved' | 'rejected', reason?: string) => {
     try {
       const response = await apiFetch(`/api/orders/${orderId}/payment-proof/status`, {
         method: 'PUT',
-        body: JSON.stringify({ status })
+        body: JSON.stringify({ status, reason })
       });
       if (!response.ok) throw new Error('Gagal update verifikasi');
       
@@ -227,7 +227,8 @@ export default function App() {
         order.id === orderId 
           ? { 
               ...order, 
-              paymentProofStatus: status === 'approved' ? 'Terverifikasi' : 'Ditolak'
+              paymentProofStatus: status === 'approved' ? 'Terverifikasi' : 'Ditolak',
+              paymentNote: status === 'rejected' ? (reason || null) : null
             }
           : order
       ));

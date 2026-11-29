@@ -140,8 +140,8 @@ export function KDS({ orders, setOrders, onUpdateStatus }: KDSProps) {
                 <Clock size={24} />
               </div>
               <div className="min-w-0">
-                <p className="text-[10px] sm:text-sm text-stone-500 font-bold uppercase tracking-tight">Antrean Baru</p>
-                <p className="text-xl sm:text-2xl font-black text-stone-900 leading-tight">
+                <p className="text-[11px] sm:text-sm text-stone-500 font-bold uppercase tracking-tight">Antrean Baru</p>
+                <p className="text-3xl sm:text-4xl font-black text-stone-900 leading-none tabular-nums">
                   {orders.filter(o => o.status === 'Menunggu').length}
                 </p>
               </div>
@@ -153,8 +153,8 @@ export function KDS({ orders, setOrders, onUpdateStatus }: KDSProps) {
                 <Flame size={24} />
               </div>
               <div className="min-w-0">
-                <p className="text-[10px] sm:text-sm text-stone-500 font-bold uppercase tracking-tight">Sedang Dimasak</p>
-                <p className="text-xl sm:text-2xl font-black text-stone-900 leading-tight">
+                <p className="text-[11px] sm:text-sm text-stone-500 font-bold uppercase tracking-tight">Sedang Dimasak</p>
+                <p className="text-3xl sm:text-4xl font-black text-stone-900 leading-none tabular-nums">
                   {orders.filter(o => o.status === 'Sedang Disiapkan').length}
                 </p>
               </div>
@@ -193,65 +193,97 @@ export function KDS({ orders, setOrders, onUpdateStatus }: KDSProps) {
             const severity = getWaitSeverity(order.createdAt || order.time);
             const isCooking = order.status === 'Sedang Disiapkan';
             const isCritical = severity === 'critical';
+            // Pita warna di tepi kiri kartu: status terbaca dari sejauh mata,
+            // tanpa harus membaca label tombol. Merah hanya untuk yang terlambat,
+            // supaya "baru" vs "terlambat" tidak tertukar.
+            const bandClass = isCritical
+              ? 'border-l-red-600'
+              : isCooking
+                ? 'border-l-orange-500'
+                : 'border-l-amber-400';
+            // Catatan pesanan sering menduplikasi catatan per item (POS mengirim
+            // keduanya). Tampilkan blok catatan hanya bila ada info tambahan.
+            const itemNotes = (order.items || []).map(i => (i.note || '').trim()).filter(Boolean).join(', ');
+            const showOrderNotes = !!order.notes && order.notes.trim() !== itemNotes;
             return (
               <Card key={order.id} className={cn(
-                "flex flex-col bg-white border border-stone-200/80 shadow-sm overflow-hidden transition-all duration-300 rounded-2xl",
-                isCooking && "border-orange-500/80 shadow-md shadow-orange-500/5",
-                isCritical && order.status === 'Menunggu' && "border-red-500 shadow-md shadow-red-500/5 animate-pulse"
+                "flex flex-col bg-white border border-stone-200/80 border-l-[8px] shadow-sm overflow-hidden transition-all duration-300 rounded-2xl",
+                bandClass,
+                isCooking && "shadow-md shadow-orange-500/5",
+                isCritical && order.status === 'Menunggu' && "shadow-md shadow-red-500/5"
               )}>
                 <CardHeader className={cn(
-                  "p-4 flex flex-row items-center justify-between space-y-0 border-b border-stone-100",
+                  "p-4 flex flex-row items-start justify-between space-y-0 border-b border-stone-100",
                   isCooking ? "bg-orange-50/40" : "bg-stone-50/40",
                   isCritical && order.status === 'Menunggu' ? "bg-red-50/40" : ""
                 )}>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <CardTitle className="text-lg font-extrabold text-stone-900">{order.table || 'Walk-in'}</CardTitle>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <CardTitle className="text-2xl font-black text-stone-900 leading-tight">{order.table || 'Walk-in'}</CardTitle>
                       {order.voucherCode && (
-                        <Badge variant="outline" className="text-[10px] font-bold px-1.5 py-0.5 rounded-md border-orange-200 bg-orange-50 text-orange-700">
+                        <Badge variant="outline" className="text-[11px] font-bold px-1.5 py-0.5 rounded-md border-orange-200 bg-orange-50 text-orange-700">
                           VOUCHER
                         </Badge>
                       )}
                       <Badge variant="secondary" className={cn(
-                        "text-[10px] font-bold px-1.5 py-0.5 rounded-md border-none",
+                        "text-[11px] font-bold px-1.5 py-0.5 rounded-md border-none",
                         isCooking ? "bg-orange-100 text-orange-700" : "bg-stone-100 text-stone-700",
                         isCritical && order.status === 'Menunggu' ? "bg-red-100 text-red-700" : ""
                       )}>
                         #{String(order.id).slice(-4)}
                       </Badge>
+                      {isCritical && (
+                        <span className="text-[10px] font-black tracking-wide px-1.5 py-0.5 rounded-md bg-red-600 text-white">
+                          TERLAMBAT
+                        </span>
+                      )}
                     </div>
-                    <div className="flex items-center gap-1.5 mt-1.5 text-[11px] text-stone-500 font-medium">
-                      <Clock size={12} className="opacity-80" />
-                      <span>{formatTimeID(order.time)}</span>
-                      <span className="text-stone-300">•</span>
+                    <div className="flex items-center gap-2 mt-2">
                       <span className={cn(
-                        "font-bold",
-                        isCritical ? "text-red-600" : "text-stone-500"
+                        "text-2xl font-black leading-none tabular-nums",
+                        isCritical ? "text-red-600" : isCooking ? "text-orange-600" : "text-amber-600"
                       )}>
-                        {getWaitMinutes(order.time)} mnt
+                        {getWaitMinutes(order.time)}<span className="text-sm font-bold ml-1">mnt</span>
+                      </span>
+                      <span className="text-xs text-stone-500 font-semibold flex items-center gap-1">
+                        <Clock size={12} className="opacity-80" />
+                        {formatTimeID(order.time)}
                       </span>
                     </div>
                   </div>
-                  <ChefHat size={20} className={cn(
-                    "opacity-40",
-                    isCooking ? "text-orange-600" : "text-stone-400"
-                  )} />
+                  <div className="flex flex-col items-end gap-2 shrink-0">
+                    <ChefHat size={22} className={cn(
+                      "opacity-40",
+                      isCooking ? "text-orange-600" : "text-stone-400"
+                    )} />
+                    {isCooking && (
+                      <button
+                        type="button"
+                        onClick={() => updateStatus(order.id, 'Menunggu')}
+                        aria-label="Kembalikan pesanan ke antrean"
+                        title="Kembalikan ke antrean"
+                        className="text-stone-400 hover:text-stone-700 transition-colors p-1"
+                      >
+                        <RotateCcw size={16} />
+                      </button>
+                    )}
+                  </div>
                 </CardHeader>
                 
                 <CardContent className="flex-1 p-4">
                   <div className="space-y-4">
                     {(order.items || []).map((item, idx) => (
                       <div key={`${order.id}-${idx}`} className="space-y-1">
-                        <div className="flex items-start gap-2.5">
-                          <span className="flex items-center justify-center font-extrabold text-sm text-stone-900 bg-stone-100 w-6 h-6 rounded-md shrink-0">
+                        <div className="flex items-start gap-3">
+                          <span className="flex items-center justify-center font-black text-base text-stone-900 bg-stone-100 w-8 h-8 rounded-lg shrink-0 tabular-nums">
                             {item.quantity}x
                           </span>
                           <div className="flex flex-col gap-1 min-w-0 max-w-full overflow-hidden">
-                            <span className="font-semibold text-sm text-stone-800 break-words leading-tight">{item.name}</span>
+                            <span className="font-bold text-lg text-stone-900 break-words leading-snug">{item.name}</span>
                             {item.note && (
                               <div className="flex items-start gap-1 p-1.5 bg-rose-50 rounded-lg border border-rose-100 min-w-0">
-                                <AlertCircle size={12} className="text-rose-600 mt-0.5 shrink-0" />
-                                <p className="text-[10px] text-rose-800 font-bold leading-tight uppercase italic break-words whitespace-pre-wrap overflow-hidden">
+                                <AlertCircle size={14} className="text-rose-600 mt-0.5 shrink-0" />
+                                <p className="text-xs text-rose-800 font-bold leading-tight uppercase italic break-words whitespace-pre-wrap overflow-hidden">
                                   {item.note}
                                 </p>
                               </div>
@@ -260,12 +292,12 @@ export function KDS({ orders, setOrders, onUpdateStatus }: KDSProps) {
                         </div>
                       </div>
                     ))}
-                    {order.notes && (
+                    {showOrderNotes && (
                       <div className="flex items-start gap-1.5 p-2 bg-rose-50 rounded-lg border border-rose-100">
-                        <AlertCircle size={13} className="text-rose-600 mt-0.5 shrink-0" />
+                        <AlertCircle size={14} className="text-rose-600 mt-0.5 shrink-0" />
                         <div className="min-w-0">
-                          <p className="text-[10px] font-bold text-rose-700 uppercase">Catatan pesanan</p>
-                          <p className="text-[11px] text-rose-800 font-semibold break-words whitespace-pre-wrap">
+                          <p className="text-[11px] font-bold text-rose-700 uppercase">Catatan pesanan</p>
+                          <p className="text-sm text-rose-800 font-semibold break-words whitespace-pre-wrap">
                             {order.notes}
                           </p>
                         </div>
@@ -285,29 +317,20 @@ export function KDS({ orders, setOrders, onUpdateStatus }: KDSProps) {
                 <CardFooter className="p-3 bg-stone-50/50 flex gap-2">
                   {order.status === 'Menunggu' ? (
                     <Button 
-                      className="w-full h-11 bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold rounded-xl gap-2 shadow-sm transition-all"
+                      className="w-full h-14 bg-orange-600 hover:bg-orange-700 text-white text-sm font-black tracking-wide rounded-xl gap-2 shadow-sm transition-all"
                       onClick={() => updateStatus(order.id, 'Sedang Disiapkan')}
                     >
-                      <Flame size={14} />
+                      <Flame size={18} />
                       MULAI MASAK
                     </Button>
                   ) : (
-                    <>
-                      <Button 
-                        variant="outline" 
-                        className="flex-1 h-11 border-stone-200 text-stone-500 hover:bg-white font-bold rounded-xl shadow-sm transition-all"
-                        onClick={() => updateStatus(order.id, 'Menunggu')}
-                      >
-                        <RotateCcw size={14} />
-                      </Button>
-                      <Button 
-                        className="flex-[3] h-11 bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold rounded-xl gap-2 shadow-sm transition-all"
-                        onClick={() => updateStatus(order.id, 'Selesai')}
-                      >
-                        <CheckCircle2 size={14} />
-                        SELESAI
-                      </Button>
-                    </>
+                    <Button 
+                      className="w-full h-14 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-black tracking-wide rounded-xl gap-2 shadow-sm transition-all"
+                      onClick={() => updateStatus(order.id, 'Selesai')}
+                    >
+                      <CheckCircle2 size={18} />
+                      SELESAI
+                    </Button>
                   )}
                 </CardFooter>
               </Card>
