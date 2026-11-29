@@ -591,31 +591,25 @@ export function POS({
                     >
                       {item.displayed ? <Eye size={14} /> : <EyeOff size={14} />}
                     </button>
-                    <div className="absolute top-2 right-2">
-                      {item.promoPrice ? (
-                        <>
-                          <Badge className="bg-neutral-900 text-white border-0 mr-1">
-                            {formatRupiah(item.promoPrice || 0)}
-                          </Badge>
-                          <Badge variant="outline" className="bg-white text-neutral-400 border-neutral-200 line-through text-[10px]">
-                            {formatRupiah(item.price || 0)}
-                          </Badge>
-                        </>
-                      ) : (
-                        <Badge className="bg-white text-neutral-900 border border-neutral-200">
-                          {formatRupiah(item.price || 0)}
-                        </Badge>
-                      )}
-                    </div>
                   </div>
                   <CardContent className="p-3">
                     <div className="flex items-start justify-between gap-2">
-                      <h3 className="font-medium text-neutral-900 truncate text-sm">{item.name}</h3>
+                      <h3 className="font-semibold text-neutral-900 truncate text-sm">{item.name}</h3>
                       {isSoldOut && (
-                        <Badge className="bg-red-100 text-red-700 border-0 text-[10px] shrink-0">Habis</Badge>
+                        <Badge className="bg-neutral-200 text-neutral-700 border-0 text-[10px] shrink-0">Habis</Badge>
                       )}
                     </div>
                     <p className="text-[11px] text-neutral-500 mt-0.5">{item.category}</p>
+                    <div className="mt-1.5 flex items-baseline gap-1.5 flex-wrap">
+                      {item.promoPrice ? (
+                        <>
+                          <span className="text-sm font-bold text-orange-600">{formatRupiah(item.promoPrice || 0)}</span>
+                          <span className="text-[11px] text-neutral-400 line-through">{formatRupiah(item.price || 0)}</span>
+                        </>
+                      ) : (
+                        <span className="text-sm font-bold text-neutral-900">{formatRupiah(item.price || 0)}</span>
+                      )}
+                    </div>
                   </CardContent>
                 </Card>
               );
@@ -688,6 +682,22 @@ export function POS({
           <span className="text-[11px] font-medium px-2 py-1 rounded-md bg-neutral-900 text-white shrink-0">KASIR</span>
         </div>
 
+        {/* Catatan pesanan: ikut tampil di KDS dan struk */}
+        <div className="px-4 py-3 border-b border-neutral-100">
+          <label htmlFor="order-note" className="text-[10px] font-semibold text-neutral-500 uppercase tracking-wide block mb-2">
+            Catatan pesanan
+          </label>
+          <textarea
+            id="order-note"
+            value={orderNote}
+            onChange={(e) => setOrderNote(e.target.value)}
+            maxLength={200}
+            rows={2}
+            placeholder="mis. tanpa sambal, dibungkus terpisah"
+            className="w-full resize-none rounded-lg border border-neutral-200 bg-white px-2.5 py-2 text-xs text-neutral-800 outline-none focus:border-orange-400"
+          />
+        </div>
+
         <ScrollArea className="flex-1 min-h-0">
           <div className="p-4 space-y-3">
             {cart.length === 0 ? (
@@ -750,22 +760,6 @@ export function POS({
         </ScrollArea>
 
         <CardFooter className="flex-col gap-4 p-6 bg-stone-50/50 border-t border-stone-100">
-          {/* Catatan pesanan: ikut tampil di KDS dan struk */}
-          <div className="w-full">
-            <label htmlFor="order-note" className="text-[10px] font-bold uppercase tracking-wide text-stone-500">
-              Catatan pesanan
-            </label>
-            <textarea
-              id="order-note"
-              value={orderNote}
-              onChange={(e) => setOrderNote(e.target.value)}
-              maxLength={200}
-              rows={2}
-              placeholder="mis. tanpa sambal, dibungkus terpisah"
-              className="mt-1 w-full resize-none rounded-lg border border-stone-200 bg-white px-2.5 py-2 text-xs text-stone-800 outline-none focus:border-orange-400"
-            />
-          </div>
-
           {/* Promo Code Input */}
           <div className="w-full flex gap-2 pb-3 border-b border-stone-100">
             <Input 
@@ -806,7 +800,7 @@ export function POS({
           <div className="grid grid-cols-2 gap-2 sm:gap-3 w-full">
             <Button 
               variant="outline" 
-              className="h-12 bg-white hover:bg-orange-50 hover:text-orange-600 hover:border-orange-500 text-stone-900 border-stone-300 font-bold shadow-lg transition-all px-2 text-sm sm:text-base"
+              className="h-12 bg-white hover:bg-orange-50 hover:border-orange-400 text-orange-700 border-orange-200 font-bold transition-all px-2 text-sm sm:text-base disabled:opacity-50 disabled:text-stone-400 disabled:border-stone-200"
               onClick={() => openPayment('QRIS')}
               disabled={isProcessing || cart.length === 0}
             >
@@ -814,7 +808,7 @@ export function POS({
               QRIS
             </Button>
             <Button 
-              className="h-12 bg-stone-900 hover:bg-stone-800 text-white font-bold shadow-lg transition-all px-2 text-sm sm:text-base"
+              className="h-12 bg-orange-600 hover:bg-orange-700 text-white font-bold shadow-sm transition-all px-2 text-sm sm:text-base disabled:opacity-50 disabled:bg-stone-300"
               onClick={() => openPayment('Cash')}
               disabled={isProcessing || cart.length === 0}
             >

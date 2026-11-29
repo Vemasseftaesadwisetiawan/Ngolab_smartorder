@@ -20,6 +20,9 @@ interface HeaderProps {
   userRole: string | null;
   onNavigateProfile?: () => void;
   onLogout?: () => void;
+  // Halaman yang punya kolom pencarian sendiri (mis. POS) tidak perlu
+  // pencarian global di header — dua kolom pencarian membingungkan.
+  showSearch?: boolean;
 }
 
 const ROLE_LABEL: Record<string, string> = {
@@ -28,7 +31,7 @@ const ROLE_LABEL: Record<string, string> = {
   Koki: 'Koki',
 };
 
-export function Header({ title, searchTerm, setSearchTerm, userRole, onNavigateProfile, onLogout }: HeaderProps) {
+export function Header({ title, searchTerm, setSearchTerm, userRole, onNavigateProfile, onLogout, showSearch = true }: HeaderProps) {
   const roleLabel = userRole ? ROLE_LABEL[userRole] || userRole : '';
   const initials = userRole ? userRole.slice(0, 2).toUpperCase() : 'NG';
 
@@ -45,17 +48,19 @@ export function Header({ title, searchTerm, setSearchTerm, userRole, onNavigateP
       </div>
 
       <div className="flex items-center gap-2">
-        <div className="relative hidden md:block w-56">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-400" />
-          <Input
-            type="search"
-            placeholder="Cari..."
-            aria-label="Cari di halaman ini"
-            className="pl-8 h-8 bg-neutral-50 border-neutral-200 focus:bg-white focus:border-orange-500 transition-colors text-sm"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
+        {showSearch && (
+          <div className="relative hidden md:block w-56">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-400" />
+            <Input
+              type="search"
+              placeholder="Cari..."
+              aria-label="Cari di halaman ini"
+              className="pl-8 h-8 bg-neutral-50 border-neutral-200 focus:bg-white focus:border-orange-500 transition-colors text-sm"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+        )}
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

@@ -341,6 +341,7 @@ export default function App() {
               searchTerm={globalSearchTerm}
               setSearchTerm={setGlobalSearchTerm}
               userRole={userRole}
+              showSearch={['menu-catalog', 'manage-menu', 'recipe', 'stock', 'history', 'promo', 'users'].includes(activePage)}
               onNavigateProfile={() => setActivePage('profile')}
               onLogout={handleLogout}
             />
