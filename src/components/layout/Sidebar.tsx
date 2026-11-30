@@ -15,6 +15,7 @@ import {
   ChevronLeft,
   ChevronRight,
   QrCode,
+  Store,
   ShoppingCart,
   ChefHat,
   CookingPot,
@@ -48,6 +49,7 @@ const navItems = [
   { id: 'ratings', label: 'Rating & Ulasan', icon: Star, roles: ['Admin', 'Kasir', 'Koki'] },
   { id: 'points', label: 'Kelola Poin & Rewards', icon: Coins, roles: ['Admin'] },
   { id: 'users', label: 'Kelola User', icon: Users, roles: ['Admin'] },
+  { id: 'store-status', label: 'Status Toko', icon: Store, roles: ['Admin'] },
   { id: 'profile', label: 'Profil', icon: UserCircle, roles: ['Admin', 'Kasir', 'Koki'] },
 ];
 

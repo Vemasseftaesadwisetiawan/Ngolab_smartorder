@@ -26,6 +26,7 @@ import { toast } from 'sonner';
 import { playNotificationChime } from '@/lib/utils';
 import { apiFetch, clearAuthToken, getApiBaseUrl } from '@/lib/apiFetch';
 import { CustomerView } from '@/pages/CustomerView';
+import { StoreSettings } from '@/pages/StoreSettings';
 
 // Catatan: tidak ada data awal di sisi klien. Semua data menu, pesanan, user,
 // promo, dan stok dimuat dari API. Dulu di sini ada `initialPromos` berisi
@@ -291,6 +292,7 @@ export default function App() {
       case 'users': return 'Kelola User';
       case 'points': return 'Kelola Poin & Rewards';
       case 'ratings': return 'Rating & Ulasan';
+      case 'store-status': return 'Status Toko';
       default: return 'Dashboard';
     }
   };
@@ -407,7 +409,7 @@ function MainContent({
 
   switch (page) {
     case 'dashboard': 
-      return canAccess(['Admin', 'Kasir', 'Koki']) ? <Dashboard menuItems={menuItems} orders={orders} stockItems={stockItems} onNavigate={onNavigate} userRole={userRole} /> : <div className="text-center py-20 text-stone-500">Anda tidak memiliki akses ke halaman ini.</div>;
+      return canAccess(['Admin', 'Kasir', 'Koki']) ? <Dashboard menuItems={menuItems} orders={orders} stockItems={stockItems} onNavigate={onNavigate} /> : <div className="text-center py-20 text-stone-500">Anda tidak memiliki akses ke halaman ini.</div>;
     case 'pos':
       return canAccess(['Admin', 'Kasir']) ? (
         <POS
@@ -445,9 +447,11 @@ function MainContent({
       return canAccess(['Admin']) ? <PointsManagement /> : <div className="text-center py-20 text-stone-500">Anda tidak memiliki akses ke halaman ini.</div>;
     case 'ratings':
       return canAccess(['Admin', 'Kasir', 'Koki']) ? <RatingManagement /> : <div className="text-center py-20 text-stone-500">Anda tidak memiliki akses ke halaman ini.</div>;
+    case 'store-status':
+      return canAccess(['Admin']) ? <StoreSettings /> : <div className="text-center py-20 text-stone-500">Anda tidak memiliki akses ke halaman ini.</div>;
     case 'profile':
       return <Profile userRole={userRole} />;
     default:
-      return <Dashboard menuItems={menuItems} orders={orders} stockItems={stockItems} onNavigate={onNavigate} userRole={userRole} />;
+      return <Dashboard menuItems={menuItems} orders={orders} stockItems={stockItems} onNavigate={onNavigate} />;
   }
 }

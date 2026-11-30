@@ -27,7 +27,6 @@ import {
 } from 'recharts';
 import { cn } from '@/lib/utils';
 import { apiFetch } from '@/lib/apiFetch';
-import { StoreStatusCard } from '@/components/StoreStatusCard';
 import { formatRupiah, formatRupiahShort, localDateKey, formatNumber } from '@/lib/format';
 
 // Semua angka di halaman ini dihitung dari data nyata (orders/stok), tidak ada
@@ -38,10 +37,9 @@ interface DashboardProps {
   orders: any[];
   stockItems: any[];
   onNavigate?: (page: string) => void;
-  userRole?: string | null;
 }
 
-export function Dashboard({ menuItems, orders, stockItems, onNavigate, userRole }: DashboardProps) {
+export function Dashboard({ menuItems, orders, stockItems, onNavigate }: DashboardProps) {
   const [tables, setTables] = React.useState<any[]>([]);
 
   React.useEffect(() => {
@@ -263,8 +261,6 @@ export function Dashboard({ menuItems, orders, stockItems, onNavigate, userRole 
           <p className="text-xs text-neutral-500">Pantau performa KPI dan ambil keputusan berbasis data.</p>
         </div>
       </div>
-
-      {userRole === 'Admin' && <StoreStatusCard />}
 
       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
         {stats.map((stat, i) => (
