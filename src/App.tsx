@@ -407,7 +407,7 @@ function MainContent({
 
   switch (page) {
     case 'dashboard': 
-      return canAccess(['Admin', 'Kasir', 'Koki']) ? <Dashboard menuItems={menuItems} orders={orders} stockItems={stockItems} onNavigate={onNavigate} /> : <div className="text-center py-20 text-stone-500">Anda tidak memiliki akses ke halaman ini.</div>;
+      return canAccess(['Admin', 'Kasir', 'Koki']) ? <Dashboard menuItems={menuItems} orders={orders} stockItems={stockItems} onNavigate={onNavigate} userRole={userRole} /> : <div className="text-center py-20 text-stone-500">Anda tidak memiliki akses ke halaman ini.</div>;
     case 'pos':
       return canAccess(['Admin', 'Kasir']) ? (
         <POS
@@ -448,6 +448,6 @@ function MainContent({
     case 'profile':
       return <Profile userRole={userRole} />;
     default:
-      return <Dashboard menuItems={menuItems} orders={orders} stockItems={stockItems} onNavigate={onNavigate} />;
+      return <Dashboard menuItems={menuItems} orders={orders} stockItems={stockItems} onNavigate={onNavigate} userRole={userRole} />;
   }
 }

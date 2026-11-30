@@ -176,6 +176,7 @@ db.getConnection((err, conn) => {
   console.log('✅ Berhasil terhubung ke database MySQL XAMPP (' + (process.env.DB_NAME || 'smartorder_db') + ') melalui Pool!');
   conn.release();
   ensurePaymentNoteColumn();
+  ensureStoreSettingsTable();
 });
 
 // Kolom opsional untuk menyimpan alasan penolakan bukti bayar oleh kasir.
@@ -188,6 +189,122 @@ function ensurePaymentNoteColumn() {
     console.warn('⚠️ Kolom payment_note tidak tersedia:', err.message);
   });
 }
+
+// ==========================================
+// STATUS TOKO (BUKA / TUTUP)
+// ==========================================
+// Admin bisa menutup pemesanan dari aplikasi (mis. saat jam operasional habis)
+// tanpa deploy. Disimpan di tabel store_settings yang dibuat saat boot; kalau
+// user DB tidak punya izin CREATE, aplikasi tetap jalan dengan status "buka"
+// dari memori supaya tidak pernah crash.
+let storeFallback = {
+  is_open: 1,
+  message: 'Restoran sedang tutup. Silakan pesan kembali saat jam operasional.',
+  auto_schedule: 0,
+  open_time: '08:00:00',
+  close_time: '22:00:00',
+  updated_at: null
+};
+
+function ensureStoreSettingsTable() {
+  const ddl = `CREATE TABLE IF NOT EXISTS store_settings (
+    id TINYINT NOT NULL PRIMARY KEY,
+    is_open TINYINT(1) NOT NULL DEFAULT 1,
+    message VARCHAR(255) NOT NULL DEFAULT 'Restoran sedang tutup. Silakan pesan kembali saat jam operasional.',
+    auto_schedule TINYINT(1) NOT NULL DEFAULT 0,
+    open_time TIME NOT NULL DEFAULT '08:00:00',
+    close_time TIME NOT NULL DEFAULT '22:00:00',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`;
+
+  db.query(ddl, (err) => {
+    if (err) {
+      console.warn('⚠️ Tabel store_settings tidak bisa dibuat:', err.message);
+      return;
+    }
+    db.query('INSERT IGNORE INTO store_settings (id, is_open) VALUES (1, 1)', (err2) => {
+      if (err2) console.warn('⚠️ Baris store_settings gagal dibuat:', err2.message);
+    });
+  });
+}
+
+// Jam sekarang di zona restoran (WIB) dalam format "HH:MM".
+function jakartaNowHM() {
+  try {
+    return new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Jakarta', hour12: false, hour: '2-digit', minute: '2-digit'
+    }).format(new Date());
+  } catch {
+    const d = new Date(Date.now() + 7 * 60 * 60 * 1000);
+    return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+  }
+}
+
+const hhmm = (t) => String(t || '').slice(0, 5);
+
+// Status efektif: saklar manual, dipersempit lagi oleh jam operasional kalau
+// "tutup otomatis" diaktifkan. Jam tutup < jam buka berarti lewat tengah malam.
+function computeStoreStatus(row) {
+  const settings = { ...storeFallback, ...(row || {}) };
+  const openHM = hhmm(settings.open_time) || '08:00';
+  const closeHM = hhmm(settings.close_time) || '22:00';
+  const nowHM = jakartaNowHM();
+  const manualOpen = Number(settings.is_open) === 1;
+  const auto = Number(settings.auto_schedule) === 1;
+
+  let isOpen = manualOpen;
+  let reason = manualOpen ? 'open' : 'manual';
+
+  if (auto) {
+    const inWindow = closeHM > openHM
+      ? nowHM >= openHM && nowHM < closeHM
+      : nowHM >= openHM || nowHM < closeHM;
+    isOpen = manualOpen && inWindow;
+    reason = !manualOpen ? 'manual' : (inWindow ? 'open' : 'schedule');
+  }
+
+  return {
+    is_open: isOpen,
+    reason,
+    message: settings.message || storeFallback.message,
+    auto_schedule: auto,
+    open_time: openHM,
+    close_time: closeHM,
+    now: nowHM,
+    updated_at: settings.updated_at || null
+  };
+}
+
+function getStoreSettings(cb) {
+  db.query('SELECT * FROM store_settings WHERE id = 1', (err, rows) => {
+    if (err) {
+      console.warn('⚠️ Status toko memakai nilai default:', err.message);
+      return cb(null, { ...storeFallback });
+    }
+    cb(null, rows && rows.length ? rows[0] : { ...storeFallback });
+  });
+}
+
+// Tolak pesanan dari aplikasi pelanggan saat toko tutup. Pesanan dari POS kasir
+// tidak ikut diblokir: kasir yang memutuskan, bukan jam operasional.
+const rejectIfStoreClosed = (req, res, next) => {
+  const fromConsumer =
+    String(req.headers['x-order-source'] || '').toLowerCase() === 'consumer' ||
+    String(req.headers['bypass-tunnel-reminder'] || '').length > 0;
+
+  if (!fromConsumer) return next();
+
+  getStoreSettings((err, row) => {
+    const status = computeStoreStatus(row);
+    if (status.is_open) return next();
+    return res.status(409).json({
+      success: false,
+      code: 'STORE_CLOSED',
+      error: status.message,
+      message: status.message
+    });
+  });
+};
 
 // ==========================================
 // API ROUTES UNTUK STOK & MENU
@@ -857,8 +974,8 @@ const handleCreateOrder = (req, res) => {
   });
 };
 
-app.post('/api/orders', handleCreateOrder);
-app.post('/api/order', handleCreateOrder);
+app.post('/api/orders', rejectIfStoreClosed, handleCreateOrder);
+app.post('/api/order', rejectIfStoreClosed, handleCreateOrder);
 
 app.put('/api/orders/:id/status', authenticateToken, (req, res) => {
   const orderId = req.params.id;
@@ -1628,6 +1745,51 @@ app.get('/api/point-rewards', authenticateToken, (req, res) => {
 // Hanya data yang memang boleh dilihat pelanggan: promo aktif, aturan poin,
 // dan hadiah yang tersedia.
 // ==========================================
+// ── Status toko: admin ──────────────────────────────────────────────────────
+app.get('/api/store-status', authenticateToken, (req, res) => {
+  getStoreSettings((err, row) => {
+    if (err) return res.status(500).json({ error: 'Gagal mengambil status toko' });
+    res.json(computeStoreStatus(row));
+  });
+});
+
+app.put('/api/store-status', authenticateToken, (req, res) => {
+  const { is_open, message, auto_schedule, open_time, close_time } = req.body || {};
+  const fields = [];
+  const values = [];
+  const timeOk = (t) => /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(String(t || ''));
+
+  if (typeof is_open !== 'undefined') { fields.push('is_open = ?'); values.push(is_open ? 1 : 0); }
+  if (typeof auto_schedule !== 'undefined') { fields.push('auto_schedule = ?'); values.push(auto_schedule ? 1 : 0); }
+  if (typeof message === 'string') { fields.push('message = ?'); values.push(message.slice(0, 255)); }
+  if (typeof open_time !== 'undefined') {
+    if (!timeOk(open_time)) return res.status(400).json({ error: 'Format jam buka harus HH:MM' });
+    fields.push('open_time = ?'); values.push(hhmm(open_time));
+  }
+  if (typeof close_time !== 'undefined') {
+    if (!timeOk(close_time)) return res.status(400).json({ error: 'Format jam tutup harus HH:MM' });
+    fields.push('close_time = ?'); values.push(hhmm(close_time));
+  }
+
+  if (!fields.length) return res.status(400).json({ error: 'Tidak ada perubahan' });
+
+  db.query(`UPDATE store_settings SET ${fields.join(', ')} WHERE id = 1`, values, (err) => {
+    if (err) {
+      console.error('❌ Gagal menyimpan status toko:', err.message);
+      return res.status(500).json({ error: 'Gagal menyimpan status toko', details: err.message });
+    }
+    getStoreSettings((err2, row) => res.json({ success: true, ...computeStoreStatus(row) }));
+  });
+});
+
+// Status toko publik — dipakai aplikasi pemesanan konsumen.
+app.get('/api/public/store-status', (req, res) => {
+  getStoreSettings((err, row) => {
+    res.set('Cache-Control', 'no-store');
+    res.json(computeStoreStatus(row));
+  });
+});
+
 app.get('/api/public/promos', (req, res) => {
   db.query("SELECT * FROM promos WHERE status = 'Active' ORDER BY created_at DESC", (err, results) => {
     if (err) {
